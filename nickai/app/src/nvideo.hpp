@@ -6,11 +6,12 @@
 #include "nflex.hpp"
 #include "nlive.hpp"
 #include "napi.hpp"
+#include "nsensor.hpp"
 #include "boot_log.hpp"
 #ifdef __ORBIS__
 #include <orbis/VideoOut.h>
 #include <orbis/libkernel.h>
-extern "C" { int32_t sceKernelGetCpuTemperature(int32_t*); int32_t sceKernelGetSocSensorTemperature(int32_t, int32_t*); extern const uint8_t dash_pak[], dash_pak_end[]; }
+extern "C" { extern const uint8_t dash_pak[], dash_pak_end[]; }
 #endif
 namespace nvideo {
 constexpr int W = 1920, H = 1080, MIB = 16;   // MIB: two pictures of 1920 x 1080, taken from graphics memory before the model loads
@@ -42,9 +43,9 @@ inline void collect(Dash& d, napi::Api& api, NativeBackend& be, const NativeConf
     for (auto& x : lines) { std::string v = x.get<std::string>(); d.log.push_back(v.size() > 20 && v[10] == 'T' ? v.substr(11, 8) + v.substr(v.find(' ')) : v); }
     std::time_t e = std::time(nullptr); (void)e; d.clock.clear();   // the console's clock is UTC: no local time is shown
 #ifdef __ORBIS__
-    d.gpu_total_mib = double(sceKernelGetDirectMemorySize() >> 20); int32_t v = 0;
-    d.cpu_c = sceKernelGetCpuTemperature(&v) == 0 && v > 0 && v < 130 ? v : 0; v = 0; d.soc_c = sceKernelGetSocSensorTemperature(0, &v) == 0 && v > 0 && v < 130 ? v : 0;
+    d.gpu_total_mib = double(sceKernelGetDirectMemorySize() >> 20);
 #endif
+    { auto t = nsensor::read(); d.cpu_c = t.cpu_c; d.soc_c = t.soc_c; }
 }
 #ifdef __ORBIS__
 struct Screen { int handle = -1, cur = 0; int64_t frame = 1; uint32_t* fb[2]{}; };

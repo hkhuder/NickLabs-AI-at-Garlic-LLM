@@ -228,6 +228,7 @@ int main(int, char**) {
         deps.log = [&](const std::string& lvl, const std::string& m) { if (apip) apip->log.add(lvl, m); };
         bool screen_on = false;
 #ifdef __ORBIS__
+        boot::enter("sensors"); { auto t = nsensor::read(); boot::line("sensors: " + t.note); }
         if (cfg.screen) { std::string why; boot::enter("screen"); screen_on = nvideo::open(why); boot::line(screen_on ? "screen ready" : "screen off: " + why); if (screen_on) cfg.screen_mb = nvideo::MIB; }
 #endif
         auto backend = make_garlic_backend(deps);

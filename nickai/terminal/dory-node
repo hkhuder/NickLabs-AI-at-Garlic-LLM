@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Dory on your own computer, on demand: a second pair of hands for job cards, or her only home when you have no console at hand.
+
+  dory-node init --server LLAMA_SERVER --model FILE.gguf [--context 24576] [--listen 127.0.0.1] [--allow IP]...   write the settings
+  dory-node                                                                                                       run (stop with Ctrl+C)
+
+It always listens (port 11435) but uses no graphics memory while idle: the first question starts llama-server, and after `idle_s` seconds without questions the
+memory is free again. llama-server must be a llama.cpp build that knows the model (for Dory 2.0: llama.cpp pull request 32766 or later).
+Settings: ~/.config/dory/node.json. `locks` may name files: the model runs only while it holds an flock on all of them, so other heavy programs can take turns.
+"""
+import argparse, http.client, http.server, json, os, shutil, signal, subprocess, sys, threading, time
+from pathlib import Path
+CFG = Path(os.environ.get('DORY_CONFIG') or Path.home()/'.config/dory').expanduser(); FILE = CFG/'node.json'
+BASE = {'server': '', 'model': '', 'name': 'dory2-4b-local', 'context': 24576, 'args': [], 'env': {}, 'listen': '127.0.0.1', 'port': 11435, 'inner_port': 8097, 'allow': [], 'idle_s': 45, 'wait_s': 1500, 'max_used_mib': 0, 'locks': []}
+def log(*a): print(*a, file=sys.stderr, flush=True)
+def init(argv):
+    a = argparse.ArgumentParser(prog='dory-node init'); a.add_argument('--server', required=True); a.add_argument('--model', required=True); a.add_argument('--context', type=int, default=24576); a.add_argument('--listen', default='127.0.0.1'); a.add_argument('--allow', action='append', default=[]); o = a.parse_args(argv)
+    server = shutil.which(os.path.expanduser(o.server)) or sys.exit(f'{o.server} is not a program'); model = Path(o.model).expanduser().absolute()
+    if not model.is_file(): sys.exit(f'{model} does not exist')
+    if o.listen != '127.0.0.1' and not o.allow: sys.exit('Name the computers that may connect: --allow IP (once for each)')
+    c = {**BASE, 'server': str(Path(server).absolute()), 'model': str(model), 'context': o.context, 'listen': o.listen, 'allow': o.allow}
+    if 'dory2' in model.name.lower(): c['args'] = ['--override-kv', 'dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:last_loop']
+    CFG.mkdir(parents=True, exist_ok=True); FILE.write_text(json.dumps(c, indent=1)+'\n'); print(f'Saved in {FILE}. Start with: dory-node\nThen: dory setup http://localhost:{c["port"]}   (add --helper when the PlayStation 4 is the main one)')
+class Busy(Exception): pass
+def die_with_parent():
+    try: import ctypes; ctypes.CDLL(None).prctl(1, signal.SIGTERM)   # Linux only
+    except (OSError, AttributeError): pass
+def used_mib():
+    try: return int(subprocess.run(['nvidia-smi', '--query-gpu=memory.used', '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=10).stdout.split()[0])
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired): return 0
+def try_lock(f):
+    import fcntl
+    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); return True
+    except BlockingIOError: return False
+class Engine:
+    def __init__(s, c): s.c = c; s.m = threading.Lock(); s.starting = threading.Lock(); s.p = None; s.locks = []; s.users = s.waiting = s.count = 0; s.last = 0.0
+    def up(s): return s.p is not None and s.p.poll() is None
+    def room(s): return not s.c['max_used_mib'] or used_mib() <= s.c['max_used_mib']
+    def acquire(s):
+        end = time.time()+s.c['wait_s']
+        with s.m: s.waiting += 1
+        try:
+            with s.starting:
+                with s.m:
+                    if s.up(): s.users += 1; return
+                s.stop(); s.start(end)
+                with s.m: s.users += 1
+        finally:
+            with s.m: s.waiting -= 1
+    def release(s):
+        with s.m: s.users -= 1; s.last = time.time(); s.count += 1
+    def free(s):
+        """could a question start right now?"""
+        if s.up(): return s.users == 0 and s.waiting == 0
+        if s.waiting or not Path(s.c['model']).exists(): return False
+        for path in s.c['locks']:
+            with open(path, 'a') as f:
+                if not try_lock(f): return False
+        return s.room()
+    def start(s, end):
+        try:
+            if not Path(s.c['model']).exists(): raise Busy('the model file is missing')
+            for path in s.c['locks']:
+                f = open(path, 'a'); s.locks.append(f)
+                while not try_lock(f):
+                    if time.time() > end: raise Busy('the graphics card is in use by another job')
+                    time.sleep(.2)
+            for _ in range(15):
+                if s.room(): break
+                time.sleep(2)
+            else: raise Busy('another program uses the graphics memory')
+            log('starting the model'); c = s.c
+            s.p = subprocess.Popen([c['server'], '-m', c['model'], '-a', c['name'], '-ngl', '99', '-c', str(c['context']), '-np', '1', '--host', '127.0.0.1', '--port', str(c['inner_port']), '--jinja', *c['args']], env={**os.environ, **c['env']}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=die_with_parent)
+            for _ in range(900):
+                if s.p.poll() is not None: raise Busy('the model server stopped while starting')
+                try:
+                    h = http.client.HTTPConnection('127.0.0.1', c['inner_port'], timeout=2); h.request('GET', '/health'); ok = h.getresponse().status == 200; h.close()
+                    if ok: s.last = time.time(); return
+                except OSError: pass
+                time.sleep(.2)
+            raise Busy('the model server did not start')
+        except BaseException: s.stop(); raise
+    def stop(s):
+        if s.p:
+            s.p.terminate()
+            try: s.p.wait(20)
+            except subprocess.TimeoutExpired: s.p.kill(); s.p.wait()
+            s.p = None; log('model stopped, graphics memory free')
+        for f in s.locks[::-1]: f.close()
+        s.locks = []
+    def watch(s):
+        while True:
+            time.sleep(1)
+            if not s.starting.acquire(blocking=False): continue
+            try:
+                with s.m: idle = s.p is not None and s.users == 0 and s.waiting == 0 and time.time()-s.last > s.c['idle_s']
+                if s.p is not None and (idle or not s.up()): s.stop()
+            finally: s.starting.release()
+def handler(E, c, t0):
+    allow = {'127.0.0.1', '::1', *c['allow']}; name = c['name']
+    class H(http.server.BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'; timeout = 60
+        def log_message(s, *a): pass
+        def ok(s):
+            if s.client_address[0] in allow: return True
+            s.close_connection = True; s.reply(403, {'error': 'this computer is not in the list of allowed ones'}); return False
+        def reply(s, code, obj, **h):
+            b = json.dumps(obj).encode(); s.send_response(code); s.send_header('Content-Type', 'application/json'); s.send_header('Content-Length', str(len(b)))
+            for k, v in h.items(): s.send_header(k.replace('_', '-'), v)
+            s.end_headers(); s.wfile.write(b)
+        def do_GET(s):
+            if not s.ok(): return
+            p = s.path.split('?')[0]; m = {'name': name, 'model': name, 'size': 0, 'context_length': c['context'], 'details': {}}
+            if p == '/native/free': return s.reply(200, {'free': E.free()})
+            if p in ('/api/ps', '/api/tags'): return s.reply(200, {'models': [m]})
+            if p == '/v1/models': return s.reply(200, {'object': 'list', 'data': [{'id': name, 'object': 'model', 'created': 0, 'owned_by': 'nicklabs'}]})
+            if p == '/native/status': return s.reply(200, {'app': 'dory-node', 'loaded': name, 'on_gpu': E.up(), 'ctx_limit': c['context'], 'uptime_s': time.time()-t0, 'active_requests': E.users, 'queued_requests': E.waiting, 'requests': E.count, 'backend': {}})
+            s.reply(404, {'error': 'no such endpoint'})
+        def do_POST(s):
+            if not s.ok(): return
+            body = s.rfile.read(int(s.headers.get('Content-Length', 0))); p = s.path.split('?')[0]
+            if p not in ('/v1/messages', '/v1/chat/completions'): return s.reply(404, {'error': 'no such endpoint'})
+            try: model = json.loads(body).get('model')
+            except (ValueError, AttributeError): return s.reply(400, {'error': 'Malformed JSON'})
+            if model != name: return s.reply(404, {'error': f'model {model!r} is not here, only {name}'})
+            busy = lambda text: s.reply(503, {'type': 'error', 'error': {'type': 'overloaded_error', 'message': text}}, Retry_After='30')
+            try: E.acquire()
+            except Busy as e: return busy(str(e))
+            h = None; sent = False
+            try:
+                h = http.client.HTTPConnection('127.0.0.1', c['inner_port'], timeout=1500); h.request('POST', p, body, {'Content-Type': 'application/json'}); r = h.getresponse()
+                s.send_response(r.status); s.send_header('Content-Type', r.getheader('Content-Type', 'application/json')); s.send_header('Transfer-Encoding', 'chunked'); s.end_headers(); sent = True
+                while d := r.read1(65536): s.wfile.write(f'{len(d):x}\r\n'.encode()+d+b'\r\n'); s.wfile.flush()
+                s.wfile.write(b'0\r\n\r\n')
+            except (OSError, http.client.HTTPException) as e:
+                s.close_connection = True; log('request ended early:', type(e).__name__)
+                if not sent: busy('the model server went away')
+            finally:
+                if h: h.close()      # also stops the model when the client is gone
+                E.release()
+    return H
+class Server(http.server.ThreadingHTTPServer): daemon_threads = True
+def main(argv):
+    if argv[:1] in (['-h'], ['--help']): return print(__doc__)
+    if argv[:1] == ['init']: return init(argv[1:])
+    try: c = {**BASE, **json.loads(FILE.read_text())}
+    except FileNotFoundError: sys.exit('Start with: dory-node init --server LLAMA_SERVER --model FILE.gguf')
+    E = Engine(c); threading.Thread(target=E.watch, daemon=True).start(); signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+    server = Server((c['listen'], c['port']), handler(E, c, time.time())); log(f'listening on {c["listen"]}:{c["port"]}')
+    try: server.serve_forever()
+    except KeyboardInterrupt: pass
+    finally: E.stop()
+if __name__ == '__main__': main(sys.argv[1:])

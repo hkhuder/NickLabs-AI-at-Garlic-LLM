@@ -101,10 +101,12 @@ function consoleCard(c) {
   const state = off ? `<span class="badge bad">offline</span>` : p ? `<span class="badge warn">${p.action === 'load' ? 'loading' : 'unloading'}</span>` : c.loaded ? `<span class="badge ok">ready</span>` : `<span class="badge">idle</span>`;
   const line = off ? esc(c.error || 'not reachable: is the app running on the console?') : p ? (p.action === 'load' ? `Loading ${esc(p.model)}… (a switch restarts the app first; up to 2 minutes)` : 'Unloading… the app restarts to free the GPU') :
     c.loaded ? `Loaded: <b>${esc(c.loaded)}</b>${c.tokens_per_second ? ' · ' + Number(c.tokens_per_second).toFixed(1) + ' tok/s' : ''} · GPU ${gb(c.gpu_reserved_bytes)}` : 'No model loaded: GPU memory is free.';
+  const heat = c.temperature || {}, hottest = Math.max(heat.cpu_c || 0, heat.soc_c || 0);
+  const temps = hottest ? `<p class="muted">Temperature: CPU ${heat.cpu_c ? Number(heat.cpu_c) + ' °C' : '—'} · GPU ${heat.soc_c ? Number(heat.soc_c) + ' °C' : '—'}${hottest >= 85 ? ' <span class="badge bad">hot</span>' : ''}</p>` : '';
   const ag = c.agents || {};
   const agents = ag.speaking ? `<p class="muted">Speaking: <b>${esc(ag.speaking)}</b>${Object.keys(ag.queued || {}).length ? ' · model queue: ' + Object.entries(ag.queued).map(([a, n]) => esc(a) + ' ×' + n).join(', ') : ''}</p>` : '';
   const opts = c.models.map(m => `<option value="${esc(m.name)}"${m.name === chosen ? ' selected' : ''}>${esc(m.name)}${m.size ? ' · ' + gb(m.size) : ''}${m.loaded ? ' · loaded' : ''}</option>`).join('');
-  return `<div class="card" data-console="${esc(c.id)}"><h3><span>${esc(c.name)} <small class="muted">${esc(c.host)}</small></span>${state}</h3><p class="muted">${line}</p>${agents}
+  return `<div class="card" data-console="${esc(c.id)}"><h3><span>${esc(c.name)} <small class="muted">${esc(c.host)}</small></span>${state}</h3><p class="muted">${line}</p>${temps}${agents}
   <div class="row"><label>Model<select data-sel="${esc(c.id)}"${busy || off ? ' disabled' : ''}>${opts}</select></label>
   <button data-act="load" data-c="${esc(c.id)}"${busy || off || !chosen || chosen === c.loaded ? ' disabled' : ''}>Load</button>
   <button class="quiet" data-act="unload" data-c="${esc(c.id)}"${busy || off || !c.loaded ? ' disabled' : ''}>Unload</button></div>

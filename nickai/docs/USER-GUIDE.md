@@ -153,6 +153,8 @@ Read it before you publish it; send it to support or give it to your AI agent an
 While the app runs, the console draws its own state: what the model is doing (reading with progress, thinking, writing), for which agent, context, graphics memory, requests, tokens, speed over the last two minutes and the last log lines. On the right Labito and Garlico play football or table tennis, chat, dance or sleep. While the model thinks, a line from `app/dash/thinking.txt` changes every four seconds; it is only a picture and never reaches the model. The picture above was drawn on a PC with example values.
 It costs about 1 % of the speed (Dory, 2 passes: 32.3 tokens/s with it, 32.7 without). To turn it off, send `{"screen": false}` to `http://CONSOLE:11434/native/config` and restart the app.
 
+The top right corner shows the temperature of the processor (CPU) and the graphics part (GPU), read every ten seconds: amber from 78 °C, red from 85 °C. They are also on the console's card in the dashboard, in `nlag status` and in `GET /native/status`. The PS4 lets ordinary apps neither see nor ask its sensors. For each reading the app therefore borrows more rights from GoldHEN for a few microseconds and gives them back at once; the server itself runs without them. If GoldHEN does not help, the corner says *no reading* and everything else works as before.
+
 ### More context for the 9B
 
 Garlic LLM 1.23 has faster GPU programs for the 9B. The app takes them from its data folder:

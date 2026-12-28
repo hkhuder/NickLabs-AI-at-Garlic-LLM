@@ -110,6 +110,17 @@ inline Json coerce(const std::string& v, const Json& schema) {
 inline const Json* find_tool(const Json& tools, const std::string& name) {
     if (!tools.is_array()) return nullptr;
     for (auto& t : tools) if (t.is_object() && t.contains("name") && t["name"] == name) return &t;
+    // small models miss names by a little: "bash" for "Bash", "ask_claude" for "mcp__team__ask_claude". Accepted only when exactly one tool fits.
+    auto low = [](std::string s) { for (auto& c : s) c = char(tolower((unsigned char)c)); return s; };
+    auto last = [](const std::string& s) { size_t p = s.rfind("__"); return p == std::string::npos ? s : s.substr(p + 2); };
+    const std::string want = low(trim(name)); if (want.empty()) return nullptr;
+    for (int step = 0; step < 2; step++) {
+        const Json* hit = nullptr; int n = 0;
+        for (auto& t : tools) { if (!t.is_object() || !t.contains("name") || !t["name"].is_string()) continue;
+            const std::string have = low(t["name"].get<std::string>()); if (step ? last(have) == last(want) : have == want) { hit = &t; n++; } }
+        if (n == 1) return hit;
+        if (n > 1) return nullptr;
+    }
     return nullptr;
 }
 // Parses "<function=NAME>...</function>" at the start of s; returns false when s does not start with it.
@@ -151,7 +162,7 @@ inline bool parse_function(const std::string& s, const Json& tools, Json& call) 
             } else args = j;
         }
     }
-    call = {{"name", name}, {"arguments", args}};
+    call = {{"name", (*tool)["name"]}, {"arguments", args}};
     return true;
 }
 }
@@ -163,8 +174,9 @@ inline Parsed parse_calls(const std::string& text, const Json& tools) {
         if (!item.is_object() || !item.contains("name") || !item["name"].is_string()) return;
         Json args = item.contains("arguments") ? item["arguments"] : item.value("parameters", Json());
         if (args.is_string()) { args = Json::parse(args.get<std::string>(), nullptr, false); if (args.is_discarded()) return; }
-        if (!args.is_object() || !find_tool(tools, item["name"].get<std::string>())) return;
-        r.calls.push_back({{"name", item["name"]}, {"arguments", args}});
+        const Json* tool = find_tool(tools, item["name"].get<std::string>());
+        if (!args.is_object() || !tool) return;
+        r.calls.push_back({{"name", (*tool)["name"]}, {"arguments", args}});
         spans.emplace_back(a, b);
     };
     static const std::string open = "<tool_call>", close = "</tool_call>";

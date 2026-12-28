@@ -26,6 +26,8 @@ struct FixtureBackend : NativeBackend {
         if (last.find("<tool_response>") != std::string::npos) reply = "The tool said: done.";
         else if (sys.find("<tools>") != std::string::npos && last.find("weather") != std::string::npos)
             reply = "Let me check.\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n</function>\n</tool_call>";
+        else if (last.find("near miss") != std::string::npos) reply = "One moment.\n<tool_call>\n<function=GET_weather>\n<parameter=city>\nParis\n</parameter>\n</function>\n</tool_call>";
+        else if (last.find("wrong tool") != std::string::npos) reply = "One moment.\n<tool_call>\n<function=no_such_tool>\n<parameter=a>\n1\n</parameter>\n</function>\n</tool_call>";
         else if (last.find("JSON") != std::string::npos) reply = "```json\n{\"ok\": true}\n```";
         else if (last.find("long") != std::string::npos) { for (int i = 0; i < 400; i++) reply += "word" + std::to_string(i) + " "; }
         else reply = "Echo (T=" + std::to_string(o.temperature).substr(0, 4) + ", ctx=" + std::to_string(o.num_ctx) + "): " + last;

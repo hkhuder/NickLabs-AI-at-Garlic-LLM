@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Dory 2.0 on your PlayStation 4 as an agent in your terminal: she reads, writes and runs things in the current folder.
+
+  dory [message] [Claude Code options, for example -c, -r, -p]   start her in this folder
+  dory tmux                                   the same inside a tmux session named "dory" (made, or joined when it exists)
+  dory setup [URL] [--name NAME] [--model M] [--key KEY] [--ca FILE] [--helper]   say where she runs
+  dory nodes                                  where she can run, and what answers there
+
+URL is the hub (http://localhost:8080), a console itself (http://CONSOLE:11434), or a computer that runs `dory-node`. Without URL, setup looks for a hub on this
+computer. The first node is the default; --helper marks a second machine that takes job cards when it is free.
+Environment: DORY_THINK=1 (think before answering, slower), DORY_NODE=NAME, DORY_CONFIG=folder (default ~/.config/dory).
+"""
+import argparse, json, os, shutil, ssl, sys, urllib.error, urllib.request
+from pathlib import Path
+HERE = Path(__file__).resolve().parent; CFG = Path(os.environ.get('DORY_CONFIG') or Path.home()/'.config/dory').expanduser().absolute(); NODES = CFG/'nodes.json'
+def stop(text): sys.exit('dory: '+text)
+def nodes():
+    try: return json.loads(NODES.read_text())
+    except FileNotFoundError: return {}
+    except ValueError as e: stop(f'{NODES} is not valid JSON: {e}')
+def get(node, path, timeout=8):
+    q = urllib.request.Request(node['url']+path, headers={'Authorization': 'Bearer '+(node.get('key') or 'local')})
+    return json.load(urllib.request.urlopen(q, timeout=timeout, context=ssl.create_default_context(cafile=node['ca']) if node.get('ca') else None))
+def loaded(node):
+    """(model, context) that is ready there; Dory first when a hub has several consoles"""
+    m = [(x['name'], int(x.get('context_length') or 16384)) for x in get(node, '/api/ps').get('models', [])]
+    want = node.get('model')
+    if want: m = [x for x in m if x[0] == want]
+    m.sort(key=lambda x: 'dory' not in x[0].lower()); return m[0] if m else None
+def profile():
+    """the first start copies the profile; afterwards system.md, skills/ and settings.json belong to the user"""
+    CFG.mkdir(parents=True, exist_ok=True); src = HERE/'profile'
+    for f in ('system.md', 'thinking.txt'):
+        if not (CFG/f).exists(): shutil.copy(src/f, CFG/f)
+    if not (CFG/'skills').exists():
+        shutil.copytree(src/'skills', CFG/'skills')
+        for f in (CFG/'skills').rglob('SKILL.md'): f.write_text(f.read_text().replace('{CONFIG}', str(CFG)))
+    if not (CFG/'settings.json').exists():
+        s = json.loads((src/'settings.json').read_text().replace('{CONFIG}', str(CFG)))
+        s['spinnerVerbs'] = {'mode': 'replace', 'verbs': [l.strip().rstrip('.…') for l in (CFG/'thinking.txt').read_text().splitlines() if l.strip()]}
+        s['statusLine']['command'] = f'"{HERE/"statusline.py"}"'; (CFG/'settings.json').write_text(json.dumps(s, indent=1, ensure_ascii=False)+'\n')
+def setup(argv):
+    a = argparse.ArgumentParser(prog='dory setup'); a.add_argument('url', nargs='?', default='http://localhost:8080'); a.add_argument('--name'); a.add_argument('--model', default=''); a.add_argument('--key', default=''); a.add_argument('--ca', default=''); a.add_argument('--helper', action='store_true'); o = a.parse_args(argv)
+    url = o.url.rstrip('/'); url = url if '://' in url else 'http://'+url; all_ = nodes(); name = o.name or ('helper' if o.helper else 'ps4')
+    if o.helper and not any(not n.get('helper') for k, n in all_.items() if k != name): stop('set up the PlayStation 4 (or the hub) first, then the helper')
+    node = {k: v for k, v in (('url', url), ('model', o.model), ('key', o.key), ('ca', str(Path(o.ca).expanduser().absolute()) if o.ca else ''), ('helper', o.helper)) if v}
+    try: m = loaded(node)
+    except urllib.error.HTTPError as e: stop(f'{url} answered {e.code}'+(': it wants a key (--key)' if e.code in (401, 403) else ''))
+    except (OSError, ValueError, KeyError, TypeError) as e: stop(f'{url} does not answer: {e}')
+    all_[name] = node; profile(); NODES.touch(0o600); NODES.chmod(0o600); NODES.write_text(json.dumps(all_, indent=1)+'\n')
+    print(f'{name}: {url}, '+(f'{m[0]} is ready ({m[1]:,} tokens)' if m else 'no suitable model is loaded there yet: load Dory in the dashboard, or with ./nlag load')+f'\nSaved in {NODES}')
+def show():
+    for k, n in nodes().items():
+        try: m = loaded(n); t = f'{m[0]}, {m[1]:,} tokens' if m else 'no suitable model loaded'
+        except (OSError, ValueError, KeyError, TypeError) as e: t = f'no answer ({e})'
+        print(f'{k:10} {n["url"]:36} {t}'+('  [helper]' if n.get('helper') else ''))
+def main(argv):
+    if argv[:1] in (['-h'], ['--help'], ['help']): return print(__doc__)
+    if argv[:1] == ['setup']: return setup(argv[1:])
+    if argv[:1] == ['nodes']: return show()
+    if argv[:1] == ['tmux']: os.execvp('tmux', ['tmux', 'new-session', '-A', '-s', 'dory', str(HERE/'dory'), *argv[1:]])
+    all_ = nodes() or stop('I do not know where Dory runs yet. Start with: dory setup http://localhost:8080   (the hub) or: dory setup http://CONSOLE:11434')
+    name = os.environ.get('DORY_NODE') or next((k for k, n in all_.items() if not n.get('helper')), next(iter(all_)))
+    if name not in all_: stop(f'no node {name}; there are: '+', '.join(all_))
+    node = all_[name]; claude = shutil.which('claude') or stop('the Claude Code program (`claude`) is not installed: see https://code.claude.com')
+    try: m = loaded(node)
+    except (OSError, ValueError, KeyError, TypeError) as e: stop(f'{name} ({node["url"]}) does not answer: {e}\nIs the console on, with the NickLabs AI app open?')
+    if not m: stop(f'{node.get("model") or "no model"} is not loaded on {name}. Load Dory first (dashboard, or ./nlag load dory2-4b-garlic ps4-1).')
+    model, ctx = m; profile()
+    if Path.cwd() == Path.home(): (Path.home()/'Dory').mkdir(exist_ok=True); os.chdir(Path.home()/'Dory')   # the whole home folder would be writable for her commands
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('ANTHROPIC_', 'CLAUDE'))}; hour = '3600000'
+    env.update({k: model for k in ('ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL')})
+    env.update({k: hour for k in ('API_TIMEOUT_MS', 'CLAUDE_STREAM_IDLE_TIMEOUT_MS', 'CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS', 'CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS', 'BASH_DEFAULT_TIMEOUT_MS', 'BASH_MAX_TIMEOUT_MS')})
+    # The console keeps one conversation in its cache: every side request would make her read everything again.
+    env.update({k: '1' for k in ('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_AUTOUPDATER', 'CLAUDE_CODE_DISABLE_TERMINAL_TITLE', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_BUNDLED_SKILLS')})
+    env.update(CLAUDE_CONFIG_DIR=str(CFG), DORY_CONFIG=str(CFG), DORY_NODE_NAME=name, ANTHROPIC_BASE_URL=node['url'], ANTHROPIC_AUTH_TOKEN=node.get('key') or 'local', CLAUDE_CODE_ATTRIBUTION_HEADER='0', ENABLE_TOOL_SEARCH='false', MCP_TOOL_TIMEOUT='7200000',
+               CLAUDE_CODE_MAX_CONTEXT_TOKENS=str(ctx), CLAUDE_CODE_MAX_OUTPUT_TOKENS='8192' if ctx > 40000 else '6000' if ctx > 20000 else '4096', DORY_TMUX=os.environ.get('TMUX', ''), DORY_PANE=os.environ.get('TMUX_PANE', ''))
+    if node.get('ca'): env['NODE_EXTRA_CA_CERTS'] = node['ca']
+    if os.environ.get('DORY_THINK'): env['MAX_THINKING_TOKENS'] = '1024'
+    else: env.update(MAX_THINKING_TOKENS='0', CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING='1')
+    # Agents that work on a card get no team tools, so cards cannot start more cards.
+    team = [] if os.environ.get('DORY_CARD') else ['--mcp-config='+json.dumps({'mcpServers': {'team': {'command': sys.executable, 'args': ['-I', str(HERE/'dory-team-mcp.py')]}}})]
+    os.execve(claude, [claude, '--system-prompt', (CFG/'system.md').read_text(), '--tools', 'Bash,Read,Edit,Write,Skill', '--strict-mcp-config', *team, *argv], env)
+main(sys.argv[1:])

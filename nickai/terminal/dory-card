@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""dory-card add NAME "task" [--check "command"] [--on any|NODE] | run [NAME...] | list | show NAME
+Job cards for Dory agents. A card lives in ./.dory/cards/{todo,work,done,failed}/NAME.json, its report beside it in NAME.md.
+any (default): a helper node that is free at that moment, otherwise the default node (the PlayStation 4). NODE: a name from `dory nodes`; a busy helper is waited for."""
+import argparse, json, os, re, shutil, signal, ssl, subprocess, sys, time, urllib.request, uuid
+from pathlib import Path
+HERE = Path(__file__).resolve().parent; CFG = Path(os.environ.get('DORY_CONFIG') or Path.home()/'.config/dory').expanduser(); CWD = Path.cwd(); D = CWD/'.dory/cards'; SECRET = [Path.home()/'.ssh', Path.home()/'.gnupg', Path.home()/'.claude/.credentials.json', Path.home()/'.codex/auth.json', CFG/'nodes.json']; STATES = ('todo', 'work', 'done', 'failed'); TRIES = 3
+def say(*a): print(*a, flush=True)
+def cards(): return {p.stem: (s, p) for s in STATES for p in sorted((D/s).glob('*.json'), key=lambda p: p.stat().st_mtime)}
+def state(node):
+    if not node.get('helper'): return 'on'
+    try: return 'free' if json.load(urllib.request.urlopen(urllib.request.Request(node['url']+'/native/free', headers={'Authorization': 'Bearer '+(node.get('key') or 'local')}), timeout=8, context=ssl.create_default_context(cafile=node['ca']) if node.get('ca') else None))['free'] else 'busy'
+    except (OSError, ValueError, KeyError): return 'off'
+def choose(on, nodes):
+    main = next((k for k, n in nodes.items() if not n.get('helper')), next(iter(nodes)))
+    if on != 'any':
+        if on not in nodes: sys.exit(f'no node {on}; there are: '+', '.join(nodes))
+        return on if state(nodes[on]) != 'off' else main
+    return next((k for k, n in nodes.items() if n.get('helper') and state(n) == 'free'), main)
+def agent(host, prompt, sid, first):
+    env = {**os.environ, 'DORY_CARD': '1', 'DORY_NODE': host}
+    r = subprocess.run([str(HERE/'dory'), '-p', prompt, *(['--session-id', sid] if first else ['--resume', sid]), '--max-turns', '40'], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=3000)
+    return r.returncode, (r.stdout.strip() or r.stderr.strip()[-1500:])
+def check(cmd):
+    # the check command comes from a model: only this folder is writable, no network
+    if not shutil.which('bwrap'): return 'bubblewrap (bwrap) is not installed: a check is only run inside a sandbox.'
+    try: r = subprocess.run(['bwrap', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', *(x for p in SECRET if p.is_dir() for x in ('--tmpfs', str(p))), *(x for p in SECRET if p.is_file() for x in ('--ro-bind', '/dev/null', str(p))), '--bind', str(CWD), str(CWD), '--unshare-net', '--unshare-pid', '--die-with-parent', '--new-session', '--chdir', str(CWD), 'bash', '-c', cmd], capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired: return 'The check did not finish in 5 minutes.'
+    return '' if r.returncode == 0 else f'exit code {r.returncode}\n'+(r.stdout+r.stderr)[-2500:]
+def move(name, p, to): (D/to).mkdir(parents=True, exist_ok=True); q = D/to/p.name; p.rename(q); return q
+def do(name, p, host):
+    c = json.loads(p.read_text()); p = move(name, p, 'work'); sid = str(uuid.uuid4()); t = time.time(); prompt = c['task']; good = False
+    if c['check']: prompt += f'\n\nAt the end this command must succeed: {c["check"]}'
+    prompt += '\n\nYou are working on one job card. Do not create other cards.'
+    try:
+        for i in range(1, TRIES+1):
+            rc, out = agent(host, prompt, sid, i == 1)
+            err = f'agent error: {out[-800:]}' if rc else check(c['check']) if c['check'] else ''
+            say(f'{name}: try {i}, {time.time()-t:.0f} s, '+('ok' if not err else 'not right yet: '+err.strip().split('\n')[-1][:200]))
+            if not err: good = True; break
+            if rc: break
+            prompt = f'The check failed. Command: {c["check"]}\n{err}\nFind the cause, fix it, and run the command again.'
+    except BaseException as e:
+        if not isinstance(e, subprocess.TimeoutExpired): move(name, p, 'todo'); raise
+        out, err = '', 'The agent took longer than 50 minutes.'
+    q = move(name, p, 'done' if good else 'failed'); note = '' if c['check'] else ' (no check was given: look at the result yourself)'
+    (q.with_suffix('.md')).write_text(f'# {name}: {"done" if good else "FAILED"}{note}\n\n{out}\n'+('' if good else f'\n## Problem\n{err}\n'))
+    say(f'{name}: {"DONE"+note if good else "FAILED"}\n{out[-1200:]}\n'); return good
+def main():
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(143)); signal.signal(signal.SIGHUP, lambda *a: sys.exit(129))   # an interrupted card goes back to todo
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = a.add_subparsers(dest='c', required=True)
+    x = s.add_parser('add'); x.add_argument('name'); x.add_argument('task'); x.add_argument('--check', default=''); x.add_argument('--on', default='any')
+    s.add_parser('run').add_argument('names', nargs='*'); s.add_parser('list'); s.add_parser('show').add_argument('name'); o = a.parse_args()
+    if os.environ.get('DORY_CARD'): sys.exit('You are working on a card yourself. Do the job; do not use other cards.')
+    if CWD == Path.home() or CWD in Path.home().parents: sys.exit('Go to a project folder first.')
+    have = cards()
+    if o.c == 'add':
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,60}', o.name): sys.exit('NAME: letters, digits, dashes')
+        if o.name in have: sys.exit(f'Card {o.name} exists already ({have[o.name][0]}). Choose another name.')
+        (D/'todo').mkdir(parents=True, exist_ok=True); (D/'todo'/f'{o.name}.json').write_text(json.dumps({'task': o.task, 'check': o.check, 'on': o.on}, indent=1)); return say(f'Card {o.name} created. Start the cards with: dory-card run')
+    if o.c == 'list': return say('\n'.join(f'{v[0]:7} {k}' for k, v in have.items()) or 'no cards')
+    if o.c == 'show':
+        if o.name not in have: sys.exit('no such card')
+        p = have[o.name][1]; r = p.with_suffix('.md'); return say(have[o.name][0], p.read_text(), r.read_text() if r.exists() else '')
+    todo = [(k, p, json.loads(p.read_text())['on']) for k, (st, p) in have.items() if st == 'todo' and (not o.names or k in o.names)]
+    if not todo: return say('No cards to do.')
+    try: nodes = json.loads((CFG/'nodes.json').read_text())
+    except (OSError, ValueError): sys.exit('Start with: dory setup')
+    bad = 0
+    for k, p, on in todo:
+        node = choose(on, nodes); say(f'{k}: started on {node}'); bad += not do(k, p, node)
+    sys.exit(1 if bad else 0)
+main()

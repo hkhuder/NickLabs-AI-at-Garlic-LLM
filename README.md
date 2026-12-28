@@ -34,7 +34,8 @@ It has two parts:
 * **Your Ollama models, no re-download.** `qwen3.5` models already on your computer are converted to the console format and sent to the console you choose. The hub can also download models from the Ollama registry or HuggingFace.
 * **Load, unload and switch models** from the dashboard, the terminal or the API.
 * **NVIDIA Dory 2.0 4B on one PS4**, with 1 to 4 thinking passes chosen per request: 45.6 tokens/s with one pass, 32.7 with two. Tested with a text of 260,768 tokens. [How it works](nickai/docs/DORY.md), [how it compares with the 9B](nickai/docs/BENCHMARKS.md).
-* **A picture on the TV** while the app runs: what the model is doing, speed, memory, context, log. Dory wrote its panels on the PS4 ([how that went](nickai/docs/DASHBOARD.md)).
+* **Dory as an agent in your terminal.** `dory` starts her in the current folder: she edits files, runs tests, learns skills, asks Claude or Codex in a tmux window, and hands out job cards. [How to set it up](nickai/docs/TERMINAL.md).
+* **A picture on the TV** while the app runs: what the model is doing, speed, processor and graphics temperature, memory, context, log. Dory wrote its panels on the PS4 ([how that went](nickai/docs/DASHBOARD.md)).
 * **Permanent logs** on your computer (console system log, app journals, crash dumps, hub events). A one-click **support bundle** hides IP and MAC addresses, tokens, account ids and your home folder.
 * **Optional keys.** You can give each tool its own key, or a key that always speaks as one agent. You can also require keys on a shared network.
 * **One launcher.** `./launch.sh` (Linux and macOS) or `launch.bat` (Windows) checks Docker, starts the hub, finds your Ollama models and your consoles, sends the app to them and opens the dashboard.
@@ -51,6 +52,7 @@ All of this is NickLabs work and lives in [`nickai/`](nickai/):
 |---|---|---|
 | Console app | `nickai/app/` | HTTP server; Ollama, OpenAI and Anthropic APIs; fair admission of agents to the single GPU; model discovery and validation against pinned SHA-256 hashes; load, unload and switch (the app relaunches itself to free GPU memory); boot and API journals. Host tests use sanitizers, a mock GPU engine and fuzzers. |
 | Hub | `nickai/hub/nlag_hub/` | Console registry and network discovery; fleet poller, router and streaming proxy; agent scheduler; model manager that converts GGUF or safetensors into Garlic's 4-bit format; FTP upload of packages and models; permanent log capture and support bundle; keys; dashboard; `nlag` CLI. |
+| Terminal agent | `nickai/terminal/` | `dory` (her profile for Claude Code), `dory-card` (job cards with a check), `dory-tmux` (Claude and Codex in windows), `dory-node` (optional: Dory on your own computer, on demand). |
 | Launchers | `nickai/launch.*`, `nickai/run-without-docker.*`, `nickai/nlag*` | One-command start on Linux, macOS and Windows, with Docker or without. |
 | Installer package | `nickai/hub/dist/` | `IV0000-NLNA00001_00-NICKLABSNATIVE01.pkg`, built from `nickai/app/` plus Garlic's engine. Checksum in [`nickai/SHA256SUMS`](nickai/SHA256SUMS). |
 | Tests and CI | `nickai/tests/`, `.github/workflows/nickai-tests.yml` | Hub tests with fake consoles and a browser engine for the dashboard. They run on every push. |
@@ -72,9 +74,10 @@ The full list, including Qwen3.5, the OpenOrbis toolchain, OpenSSL and the Pytho
 **Verified by the author:**
 
 * The Linux Docker flow on a clean machine: build, start, network detection, automatic console registration, and chat through the hub.
-* The features up to app 00.06 on **two real PS4 consoles**. What came with 00.17 and 00.18 (Garlic LLM 1.23, Dory, the picture on the TV with Labito and Garlico, 24K for the 9B) on **one** standard PS4.
-* The program inside package 00.18 ran those tests through the app's update slot. The package was then installed as an update on that PS4 and the app started normally, with the identical program from the update slot. A first installation on a console that never had the app has not been tried with this version.
-* The hub tests (58 tests, also run by CI on every push) and the console app's host tests in this fork layout.
+* The features up to app 00.06 on **two real PS4 consoles**. What came with 00.17 to 00.19 (Garlic LLM 1.23, Dory, the picture on the TV with Labito and Garlico, 24K for the 9B, temperatures) on **one** standard PS4.
+* Package 00.19: its program runs on that PS4 through the app's update slot and shows the temperatures. The package file itself has not been installed on a console yet; 00.18, built the same way, was. A first installation on a console that never had the app has not been tried with either.
+* `dory` in the terminal, on Linux, directly on that PS4: she found and fixed a mistake in a small program and ran its test, and in tmux had a second agent do a job card.
+* The hub and terminal tests (64 tests, also run by CI on every push) and the console app's host tests in this fork layout.
 
 **Not tested yet. Reports are welcome, so please attach the support bundle from Dashboard → Logs:**
 

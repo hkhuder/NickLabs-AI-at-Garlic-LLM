@@ -43,6 +43,7 @@ Nothing asks you for keys on your own network.
 | understand model size limits, the 27B question and splitting a model over consoles | [docs/LARGE-MODELS.md](docs/LARGE-MODELS.md) |
 | know how NVIDIA's Dory 2.0 runs on the PS4 | [docs/DORY.md](docs/DORY.md) |
 | choose a model: scores of Dory and the 9B on a PS4 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) |
+| use Dory as an agent in my terminal | [docs/TERMINAL.md](docs/TERMINAL.md) |
 | know what the TV shows, and which parts Dory wrote | [docs/DASHBOARD.md](docs/DASHBOARD.md) |
 | something is wrong | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (and the **support bundle** on the Logs page) |
 | see how it fits together / build the console app from source | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/BUILDING.md](docs/BUILDING.md) |
@@ -56,6 +57,13 @@ Nothing asks you for keys on your own network.
 ./nlag load qwen3.5-4b-ollama ps4-1
 ./nlag chat qwen3.5-4b-ollama "Hello" --agent narrator
 ./nlag logs bundle                 # support bundle
+```
+
+Dory as an agent in your own project folder (needs Claude Code and tmux, see [docs/TERMINAL.md](docs/TERMINAL.md)):
+
+```
+terminal/install.sh && dory setup http://localhost:8080
+dory tmux
 ```
 
 ## Licence and credits

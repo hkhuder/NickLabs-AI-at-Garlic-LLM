@@ -16,9 +16,13 @@ How it went:
 | `mood.inc` | when a problem or heat interrupts the figures | Dory, unchanged |
 | `phrases.inc` | shuffled phrases while the model thinks | Dory, unchanged |
 | `log.inc` | the last log lines | Dory, unchanged |
-| `header.inc` | name, model, address, build, temperature | Dory; two heights adjusted by hand |
+| `header.inc` | name, model, address, build, temperatures | Dory; since 00.19 the temperatures are large and the layout is by Claude |
 | `activity.inc` | reading, thinking, writing, problems | Dory; spacing and two colours adjusted by hand |
 | `speed.inc` | speed over the last two minutes | Dory; the scale was wrong in every try and was corrected by hand |
+
+## The temperatures
+
+Up to 00.18 the picture never showed a temperature: the app asked the system functions for it, they failed, and the picture left the number out without a word. The functions open `/dev/sbi`, which an ordinary app cannot see. Since 00.19 `app/src/nsensor.hpp` borrows the rights for each reading from GoldHEN (system call 500 of its plugin SDK), and a missing value is shown as *no reading*, with the reason in `GET /native/status` under `temperature`.
 
 ## The figures on the right
 

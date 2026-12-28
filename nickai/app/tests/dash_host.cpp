@@ -79,7 +79,7 @@ static void check(const std::string& p) {
     if (p == "log") order();
     for (auto& [n, d] : scenes()) {
         const char* c = n.c_str(); (void)c;
-        if (p == "header") { auto t = panel(c, 40, 28, 1360, 84, [&] { draw_header(canvas, d, 40, 28, 1360, 84); }); NEED("NickLabs AI"); NEED(d.address); NEED(d.build); NEED(duration(d.now)); if (d.model.empty()) NEED("No model loaded"); else NEED(d.model); if (d.soc_c) NEED("64"); else NOT("0 °C"); }
+        if (p == "header") { auto t = panel(c, 40, 28, 1360, 84, [&] { draw_header(canvas, d, 40, 28, 1360, 84); }); NEED("NickLabs AI"); NEED(d.address); NEED(d.build); NEED(duration(d.now)); if (d.model.empty()) NEED("No model loaded"); else NEED(d.model); if (d.soc_c) { NEED("64 °C"); NEED("58 °C"); } else { NEED("no reading"); NOT("0 °C"); } }
         if (p == "activity") {
             const std::string ph = d.phase == 2 ? "Sautéing..." : ""; auto t = panel(c, 40, 136, 1360, 300, [&] { draw_activity(canvas, d, ph, 40, 136, 1360, 300); });
             if (!d.problem.empty()) { NEED("Problem"); NEED("The graphics chip"); } else if (d.model.empty()) NEED("No model loaded"); else NEED(d.phase == 0 ? "Ready" : d.phase == 1 ? "Reading" : d.phase == 2 ? "Thinking" : "Writing");

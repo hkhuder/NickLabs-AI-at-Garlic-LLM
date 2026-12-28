@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ollama / OpenAI compatible HTTP API plus native management endpoints over a NativeBackend.
 #pragma once
+#include "nsensor.hpp"
 #include "nbackend.hpp"
 #include "nconfig.hpp"
 #include "nclock.hpp"
@@ -58,13 +59,17 @@ struct EventLog {
 };
 // Decides which generated text may be released to the client: applies stop sequences, holds back possible stop/tool-call prefixes.
 class TextGate {
-    std::vector<std::string> stops; bool tools; std::string buf, released; size_t hold = 0; bool call_seen = false;
+    std::vector<std::string> stops; bool tools; std::string buf; size_t hold = 0, sent = 0; bool call_seen = false;
 public:
     bool stopped = false;
     std::string hit;   // the stop sequence that ended generation
     std::string all;   // everything accepted (before stop sequence), used for tool parsing and non-streaming output
     TextGate(std::vector<std::string> s, bool t) : stops(std::move(s)), tools(t) { for (auto& x : stops) hold = std::max(hold, x.size() > 0 ? x.size() - 1 : 0); }
-    std::string push(const std::string& piece) {
+    std::string push(const std::string& piece) { std::string out = accept(piece); sent += out.size(); return out; }
+    // accepted but never released: a tool call, or what looked like one
+    std::string held() const { return all.substr(std::min(sent, all.size())); }
+private:
+    std::string accept(const std::string& piece) {
         if (stopped) return "";
         buf += piece;
         size_t cut = std::string::npos;
@@ -85,7 +90,8 @@ public:
         all += out; buf.erase(0, n);
         return out;
     }
-    std::string finish() { std::string out = call_seen ? "" : buf; if (!call_seen) all += buf; buf.clear(); return out; }
+public:
+    std::string finish() { std::string out = call_seen ? "" : buf; if (!call_seen) all += buf; buf.clear(); sent += out.size(); return out; }
 };
 struct Spec {
     std::string model; bool chat = true, stream = true, raw_mode = false, think_req = false, think_present = false;
@@ -335,7 +341,8 @@ public:
     Counts counts() { return {int(active.load()), int(waiting.load()), requests_, errors_, prompt_total, completion_total, gpu.snapshot()}; }
 private:
     Json status() {
-        return {{"console_id", console_id}, {"role", startup.role}, {"stage_port", startup.role == "stage" ? startup.stage_port : 0},
+        const auto heat = nsensor::read();
+        return {{"temperature", {{"soc_c", heat.soc_c}, {"cpu_c", heat.cpu_c}, {"note", heat.note}}}, {"console_id", console_id}, {"role", startup.role}, {"stage_port", startup.role == "stage" ? startup.stage_port : 0},
                 {"stage", {{"l0",startup.l0}, {"l1",startup.l1}, {"upstream",startup.upstream}, {"downstream",startup.downstream}}},
                 {"app", "nicklabs-native"}, {"build", NATIVE_BUILD}, {"version", NATIVE_VERSION}, {"uptime_s", mono() - start_t}, {"started_at", started_at_}, {"http", net_stats ? net_stats() : Json::object()}, {"agents", gpu.snapshot()}, {"loaded", be.loaded()}, {"ctx_limit", be.ctx_limit()},
                 {"active_requests", active.load()}, {"queued_requests", waiting.load()}, {"requests", (unsigned long long)requests_}, {"errors", (unsigned long long)errors_},
@@ -781,7 +788,13 @@ private:
         st.load_s += load_s;
         std::string content = gate.all;
         Json calls = Json::array();
-        if (tools) { auto p = ntools::parse_calls(content, s.tools); content = p.content; calls = p.calls; }
+        if (tools) {
+            auto p = ntools::parse_calls(content, s.tools); content = p.content; calls = p.calls;
+            // text that was held back as a possible tool call and is none (unknown tool, broken or cut off call): the client must see it, not an empty answer
+            const std::string rest = ntools::parse_calls(gate.held(), s.tools).content;
+            if (rest.find("<tool_call>") != std::string::npos || rest.find("<function=") != std::string::npos) { std::string first = rest.substr(0, 120); for (auto& c : first) if ((unsigned char)c < 32) c = ' '; log.add("WARN", "a tool call was not understood: " + first); }
+            if (!rest.empty() && !send_text(rest, false)) { if (begun) r.end_stream(); return; }
+        }
         else if (s.format.is_string() || s.format.is_object()) content = strip_fences(content);
         std::string reason = st.done_reason == "length" && calls.empty() ? "length" : "stop";
         if (gate.stopped) reason = "stop";

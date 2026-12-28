@@ -124,13 +124,18 @@ class Node:
     def installed(self):
         return [m['name'] for m in self.tags if isinstance(m, dict) and isinstance(m.get('name'), str)]
 
+    def temperature(self):
+        t = (self.status or {}).get('temperature')
+        t = t if self.online and isinstance(t, dict) else {}
+        return {k: t[k] for k in ('cpu_c', 'soc_c') if type(t.get(k)) is int and 0 < t[k] < 130}
+
     def summary(self):
         st = self.status or {}
         be = st.get('backend') if isinstance(st.get('backend'), dict) else {}
         return {'id': self.id, 'name': self.cfg['name'], 'host': self.cfg['host'], 'online': self.online, 'loaded': self.loaded if self.online else '',
                 'models': [{'name': m['name'], 'size': m.get('size'), 'loaded': self.online and m['name'] == self.loaded} for m in self.tags if isinstance(m, dict) and 'name' in m],
                 'uptime_s': st.get('uptime_s'), 'build': st.get('build', self.announcement.get('build')), 'ctx_limit': st.get('ctx_limit', self.announcement.get('ctx_limit')), 'gpu_reserved_bytes': be.get('gpu_reserved_bytes'),
-                'tokens_per_second': be.get('tokens_per_second'), 'requests': st.get('requests'), 'errors': st.get('errors'), 'http': st.get('http'),
+                'temperature': self.temperature(), 'tokens_per_second': be.get('tokens_per_second'), 'requests': st.get('requests'), 'errors': st.get('errors'), 'http': st.get('http'),
                 'busy': bool(self.gate.busy or st.get('active_requests') or st.get('busy', self.announcement.get('busy', False))),
                 'agents': self.gate.snapshot(), 'quarantined': self.fenced, 'role': self.role, 'gpu_arena_mib': self.arena, 'stage_port': self.stage_port, 'stage_index': self.stage_index, 'node_agents': st.get('agents'), 'pending': self.pending, 'error': '' if self.online else self.error,
                 'worker': self.announcement.get('worker'), 'last_seen': self.last_seen, 'allow_release': (st.get('config') or {}).get('allow_release_restart')}

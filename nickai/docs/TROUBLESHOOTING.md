@@ -13,6 +13,8 @@ Always start with: **Logs → Download support bundle** (or `nlag logs bundle`).
 | *bundle_invalid* | files changed or the transfer was incomplete | send the model again (it resumes) |
 | *not enough memory / model too large* | weights above ~4.6 GB | pick a smaller model, see [LARGE-MODELS.md](LARGE-MODELS.md) |
 | Log page: *another program is reading this console's log port* | two programs read the console log (it allows one) | close the other log tool / second hub |
+| The TV shows *no reading* instead of a temperature | GoldHEN did not lend the app the rights to read the sensors | `GET /native/status` gives the reason under `temperature`; use a current GoldHEN |
+| An agent gets an answer with `<tool_call>` in the text | the model called a tool that does not exist, or its call was cut off | the console log has "a tool call was not understood"; name the tools in your system prompt, allow more output tokens |
 | The dashboard asks for a key | you opened it from outside the trusted networks, or *Require keys* is on | enter the admin key, or add your network in Settings (from a trusted computer) |
 | `nlag` says *cannot reach the hub* | the hub container is not running | `./launch.sh` |
 | Converting an Ollama model fails: *architecture ... not supported* | only Qwen3.5 runs on the consoles | use a Qwen3.5 model |

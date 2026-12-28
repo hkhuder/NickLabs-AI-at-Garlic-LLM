@@ -67,9 +67,9 @@ def cmd_status(a):
     for c in s['consoles']:
         ag = c.get('agents') or {}
         st = 'offline' if not c['online'] else ('loading' if (c.get('pending') or {}).get('action') == 'load' else 'unloading' if c.get('pending') else 'ready' if c['loaded'] else 'idle')
-        rows.append((c['id'], c['name'], c['host'], st, c['loaded'] or '-', f'{c["tokens_per_second"]:.1f}' if c.get('tokens_per_second') else '-', ag.get('speaking') or '-', ','.join(f'{k}x{v}' for k, v in (ag.get('queued') or {}).items()) or '-'))
+        rows.append((c['id'], c['name'], c['host'], st, c['loaded'] or '-', f'{c["tokens_per_second"]:.1f}' if c.get('tokens_per_second') else '-', '/'.join(str((c.get('temperature') or {}).get(k, '-')) for k in ('cpu_c', 'soc_c')), ag.get('speaking') or '-', ','.join(f'{k}x{v}' for k, v in (ag.get('queued') or {}).items()) or '-'))
     if rows:
-        table(rows, ('ID', 'NAME', 'ADDRESS', 'STATE', 'MODEL', 'TOK/S', 'SPEAKING', 'WAITING'))
+        table(rows, ('ID', 'NAME', 'ADDRESS', 'STATE', 'MODEL', 'TOK/S', 'CPU/GPU °C', 'SPEAKING', 'WAITING'))
     m = s['metrics']
     print(f'\nlast 24h: {m["ok"]} ok / {m["failed"]} failed requests' + (f', median first token {m["ttft_ms_median"]:.0f} ms' if m['ttft_ms_median'] is not None else ''))
     running = [j for j in s['jobs'] if j['state'] in ('queued', 'running')]

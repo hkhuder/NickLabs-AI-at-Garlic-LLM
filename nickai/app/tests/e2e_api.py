@@ -76,6 +76,11 @@ class T(unittest.TestCase):
         tc = b['message']['tool_calls']; self.assertEqual(tc[0]['function'], {'name': 'get_weather', 'arguments': {'city': 'Paris'}}); self.assertEqual(b['message']['content'], 'Let me check.')
         s, lines = self.h.stream('/api/chat', {'model': 'fixture-a', 'messages': msgs, 'tools': tools})
         objs = [json.loads(l) for l in lines]; self.assertNotIn('tool_call', ''.join(o['message']['content'] for o in objs)); self.assertTrue(any('tool_calls' in o['message'] for o in objs))
+        # a name missed by a little is corrected; an unknown tool is shown as text, in a stream too: never an empty answer
+        for q, want in (('near miss', 'get_weather'), ('wrong tool', None)):
+            m = [{'role': 'user', 'content': q}]; s, _, b = self.h.req('POST', '/api/chat', {'model': 'fixture-a', 'stream': False, 'messages': m, 'tools': tools}); s, lines = self.h.stream('/api/chat', {'model': 'fixture-a', 'messages': m, 'tools': tools}); objs = [json.loads(l)['message'] for l in lines]
+            text = ''.join(o['content'] for o in objs); names = [c['function']['name'] for o in objs for c in o.get('tool_calls', [])]
+            self.assertEqual(names, [want] if want else []); self.assertEqual([c['function']['name'] for c in b['message'].get('tool_calls', [])], names); self.assertEqual('no_such_tool' in text, not want); self.assertEqual('no_such_tool' in b['message']['content'], not want); self.assertEqual(text.count('One moment.'), 1)
         # tool result round trip
         msgs2 = msgs + [{'role': 'assistant', 'content': '', 'tool_calls': tc}, {'role': 'tool', 'content': '21C sunny', 'tool_name': 'get_weather'}]
         s, _, b = self.h.req('POST', '/api/chat', {'model': 'fixture-a', 'stream': False, 'messages': msgs2, 'tools': tools}); self.assertIn('The tool said', b['message']['content']); self.assertNotIn('tool_calls', b['message'])

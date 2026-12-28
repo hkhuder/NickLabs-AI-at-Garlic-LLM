@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""dory-tmux open claude|codex "message" | wait NAME [SECONDS] | read NAME [LINES] | send NAME "message" | list | close NAME
+Claude and Codex in tmux windows for Dory. It only touches windows it opened itself (tmux option @dory)."""
+import os, re, shlex, shutil, subprocess, sys, time
+SOCK = (os.environ.get('DORY_TMUX') or os.environ.get('TMUX') or '').split(',')[0]
+PANE = os.environ.get('DORY_PANE') or os.environ.get('TMUX_PANE') or ''
+def tm(*a, ok=False):
+    r = subprocess.run(['tmux', *(['-S', SOCK] if SOCK else []), *a], capture_output=True, text=True)
+    if r.returncode and not ok: sys.exit('tmux: '+r.stderr.strip())
+    return r.stdout.rstrip('\n')
+def windows(): return dict(reversed(l.split(' ', 1)) for l in tm('list-windows', '-a', '-F', '#{window_id} #{@dory}', ok=True).split('\n') if len(l.split(' ', 1)) == 2 and l.split(' ', 1)[1])
+def find(n):
+    w = windows()
+    return w[n] if n in w else sys.exit(f'No window {n}. Open ones: {", ".join(w) or "none"}')
+def screen(w, n=0): return re.sub(r'\n{3,}', '\n\n', tm('capture-pane', '-p', '-t', w, *(['-S', str(-n)] if n else []))).strip()
+ASKS = re.compile(r'(Do you want|Would you like|Do you trust|trust this folder|requires approval|Allow command|Press enter to (continue|confirm)|^\s*[❯›>]\s*1\.)', re.I | re.M)
+def asks(w): return ASKS.search('\n'.join(screen(w).split('\n')[-25:]))
+ASK_USER = '\n[The window is asking for a permission or a choice. Only the user may answer it, in that window. Tell the user.]'
+def main(a):
+    if not a or a[0] in ('-h', '--help'): return print(__doc__)
+    c, a = a[0], a[1:]
+    if c == 'list': return print('\n'.join(windows()) or 'none')
+    if c not in ('open', 'wait', 'read', 'send', 'close') or not a: sys.exit(__doc__)
+    if c in ('open', 'send'):
+        if len(a) < 2: sys.exit('A message is missing.\n'+__doc__)
+        text = ' '.join(' '.join(a[1:]).split())
+        if text[:1] in '!/#-': sys.exit('The message must be ordinary text; it may not start with ! / # or -')
+    if c == 'open':
+        if a[0] not in ('claude', 'codex'): sys.exit('Only claude or codex can be opened.')
+        have = windows(); n = next(f'{a[0]}-{i}' for i in range(1, 99) if f'{a[0]}-{i}' not in have)
+        if len(have) >= 4: sys.exit('Four windows are open. Close one first: '+', '.join(have))
+        drop = [x for x in os.environ if re.match(r'ANTHROPIC_|CLAUDE|DORY_|MAX_THINKING|API_TIMEOUT|BASH_(DEF|MAX)|DISABLE_AUTOUP', x)]
+        cmd = shlex.join(['env', *(y for x in drop for y in ('-u', x)), (shutil.which(a[0]) or sys.exit(a[0]+' is not installed.')), text])
+        if PANE and SOCK: w = tm('new-window', '-d', '-P', '-F', '#{window_id}', '-t', tm('display', '-p', '-t', PANE, '#{session_id}')+':', '-n', n, '-c', os.getcwd(), cmd)
+        elif subprocess.run(['tmux', 'has-session', '-t', '=dory-team'], capture_output=True).returncode: w = tm('new-session', '-d', '-x', '160', '-y', '50', '-P', '-F', '#{window_id}', '-s', 'dory-team', '-n', n, '-c', os.getcwd(), cmd)
+        else: w = tm('new-window', '-d', '-P', '-F', '#{window_id}', '-t', '=dory-team:', '-n', n, '-c', os.getcwd(), cmd)
+        tm('set-option', '-w', '-t', w, '@dory', n); return print(f'Opened {n}. Next: dory-tmux wait {n}')
+    w = find(a[0])
+    if c == 'close': tm('kill-window', '-t', w); return print('Closed.')
+    if c == 'read': return print(screen(w, int(a[1]) if len(a) > 1 else 0)+(ASK_USER if asks(w) else ''))
+    if c == 'send':
+        if asks(w): sys.exit(ASK_USER.strip())
+        tm('send-keys', '-t', w, '-l', text); time.sleep(.7); tm('send-keys', '-t', w, 'Enter'); return print(f'Sent. Next: dory-tmux wait {a[0]}')
+    end = time.time()+(int(a[1]) if len(a) > 1 else 900); time.sleep(6); last = None; since = time.time()
+    while time.time() < end:
+        s = screen(w)
+        if asks(w): return print(s+ASK_USER)
+        if s != last: last, since = s, time.time()      # both programs show a running clock while they work
+        elif time.time()-since > 8: return print(screen(w, 60)[-6000:])
+        time.sleep(1.5)
+        if a[0] not in windows(): sys.exit('The window was closed.')
+    print((last or '')[-6000:]+'\n[Still working. Wait again.]')
+main(sys.argv[1:])

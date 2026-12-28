@@ -1,0 +1,13 @@
+{
+ "theme": "dark", "spinnerTipsEnabled": false, "promptSuggestionEnabled": false, "awaySummaryEnabled": false,
+ "attribution": {"commit": "", "pr": ""},
+ "statusLine": {"type": "command", "command": "", "refreshInterval": 3},
+ "permissions": {
+  "defaultMode": "acceptEdits", "allow": ["mcp__team__*", "Skill"], "disableAutoMode": "disable",
+  "deny": ["Read(~/.ssh/**)", "Read(~/.gnupg/**)", "Read(~/.claude/.credentials.json)", "Read(~/.codex/auth.json)", "Read(/{CONFIG}/nodes.json)"]
+ },
+ "sandbox": {
+  "enabled": true, "failIfUnavailable": true, "autoAllowBashIfSandboxed": true,
+  "filesystem": {"denyRead": ["~/.ssh", "~/.gnupg", "~/.claude/.credentials.json", "~/.codex/auth.json", "{CONFIG}/nodes.json"]}
+ }
+}
