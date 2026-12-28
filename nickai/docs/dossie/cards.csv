@@ -1,0 +1,86 @@
+card,name,superseded,passed_on,attempts_total,attempts_in_passing_run,answer_lines,lines_kept,lines_now,change_after_pass,used_at_commit,used_in_working_tree,tokens_card,tokens_test,tokens_code
+01,Signals,0,ps4,8,2,56,55,56,none,1,1,463,646,559
+02,Following,0,ps4,9,3,54,54,54,none,1,1,445,574,770
+03,PedMind,0,ps4,4,2,136,135,136,none,1,1,701,1008,1490
+04,Fear,0,ps4,6,3,84,83,84,none,1,1,484,607,912
+05,Wanted,1,ps4,2,1,,,,,1,1,549,896,
+06,LanePath,0,ps4,3,3,92,91,92,none,1,1,229,560,786
+07,Steer,0,ps4,1,1,79,78,79,none,1,1,439,724,743
+08,Siren,0,ps4,2,2,29,28,29,none,1,1,272,559,355
+09,AmbientMix,0,ps4,2,2,59,58,59,none,1,1,498,703,935
+10,Weather,0,ps4,2,2,62,61,62,none,1,1,419,610,701
+11,Governor,0,ps4,6,6,38,37,38,none,1,1,218,423,349
+12,CarDamage,0,ps4,2,2,46,39,79,edited,1,1,313,433,513
+13,Footsteps,0,ps4,2,2,43,42,43,none,1,1,341,366,547
+14,Doppler,0,ps4,1,1,36,35,36,none,1,1,234,491,524
+15,FrameStats,0,ps4,1,1,62,62,63,none,1,1,334,412,507
+16,Rumble,0,ps4,1,1,35,34,35,none,1,1,301,331,394
+17,CarLook,0,ps4,1,1,29,28,29,none,1,1,248,466,388
+18,MapView,0,ps4,2,2,34,33,34,none,1,1,306,485,410
+19,Gunman,0,ps4,1,1,80,80,82,include added,1,1,492,600,648
+20,Shake,0,ps4,2,2,20,19,20,none,1,1,188,322,261
+21,Climb,0,ps4,2,2,61,60,61,none,1,1,444,803,614
+22,Staff,0,ps4,2,2,42,41,42,none,1,1,259,379,354
+23,CarAlarm,0,ps4,2,2,46,45,47,include added,1,1,276,356,339
+24,Vitals,0,ps4,2,2,52,51,52,none,1,1,358,585,523
+25,Melee,0,ps4,2,2,65,56,73,edited,1,1,581,474,583
+26,Loot,0,ps4,1,1,71,70,71,none,1,1,436,608,609
+27,Swim,0,ps4,2,2,35,34,35,none,1,1,312,508,416
+28,DoorSwing,0,ps4,1,1,43,43,44,none,1,1,297,300,391
+29,HipDrive,0,ps4,2,2,46,41,46,edited,1,1,334,386,575
+30,FallTone,0,ps4,1,1,31,25,31,edited,1,1,291,337,375
+31,PatrolAlert,0,ps4,2,2,42,41,42,none,1,1,282,399,309
+32,BulletCar,0,ps4,1,1,84,83,84,none,1,1,459,551,788
+33,Cabin,0,ps4,3,3,60,54,60,edited,1,1,358,517,656
+34,DriverDown,0,ps4,1,1,25,25,27,include added,1,1,168,174,215
+35,Wanted,0,ps4,1,1,133,132,133,none,1,1,1209,896,1164
+36,CarShape,0,ps4,4,3,77,75,78,edited,1,1,494,508,1090
+37,FanOut,0,ps4,1,1,28,27,29,include added,1,1,228,411,261
+38,GoAround,0,ps4,2,2,31,30,31,none,1,1,264,387,232
+39,SeatView,0,ps4,1,1,31,30,32,include added,1,1,268,472,284
+40,BusSway,0,ps4,2,2,45,43,45,edited,1,1,243,425,491
+41,StopChime,0,laptop,2,2,47,46,47,none,1,1,285,340,694
+42,WreckCare,0,ps4,1,1,64,63,64,none,1,1,305,607,456
+43,SeatPlan,0,ps4,2,2,62,61,62,none,1,1,275,308,470
+44,RiderLook,0,laptop,1,1,47,46,47,none,0,0,420,362,498
+45,Gaze,0,ps4,2,2,56,55,56,none,1,1,448,402,582
+46,WheelHands,0,laptop,2,2,22,21,22,none,1,1,278,400,242
+47,HeadTrack,0,ps4,3,3,43,42,43,none,1,1,393,593,596
+48,DoorTone,0,laptop,6,6,29,28,29,none,1,1,221,436,338
+49,WalkStyle,0,ps4,1,1,39,39,40,none,1,1,269,525,379
+50,TurnLean,0,laptop,3,3,32,31,32,none,1,1,217,385,357
+51,RainWalk,0,ps4,1,1,45,45,47,include added,1,1,305,467,461
+52,StopQueue,0,laptop,1,1,33,32,33,none,1,1,317,425,373
+53,SeatFidget,0,ps4,1,1,32,31,32,none,1,1,329,509,418
+54,StandShift,0,laptop,1,1,27,26,27,none,0,0,214,274,280
+55,TalkGesture,0,ps4,1,1,26,26,27,none,1,1,315,509,335
+56,Gust,0,laptop,1,1,18,17,18,none,1,1,179,386,238
+57,KerbLook,0,laptop,1,1,28,27,28,none,1,1,216,335,272
+58,WheelSpray,0,ps4,2,2,35,34,35,none,1,1,171,321,334
+59,PhoneLook,0,ps4,1,1,39,39,41,include added,1,1,270,413,348
+60,BusWatch,0,laptop,2,2,23,22,23,none,1,1,179,320,249
+61,CrossRush,0,ps4,1,1,21,21,23,include added,1,1,173,312,174
+62,WindNoise,0,ps4,1,1,58,58,59,none,0,0,330,275,570
+63,Outfit,0,ps4,2,2,48,47,48,none,1,1,441,808,510
+64,WreckResume,0,ps4,3,1,22,22,23,none,1,1,315,581,313
+65,SunBreak,0,ps4,6,6,60,59,60,none,1,1,300,634,669
+66,BodyLean,0,ps4,1,1,41,40,41,none,1,1,275,585,427
+67,RunCam,0,ps4,2,2,45,43,45,edited,1,1,377,641,547
+68,Breath,0,ps4,1,1,33,32,33,none,1,1,322,577,388
+69,Knock,0,ps4,1,1,43,40,44,edited,1,1,364,614,577
+70,LeafFall,0,ps4,3,3,46,45,46,none,1,1,521,709,629
+71,SteamVent,0,ps4,2,2,24,23,24,none,1,1,294,501,365
+72,Umbrella,0,ps4,2,2,56,55,56,none,1,1,402,731,546
+73,WindowStop,0,ps4,2,2,40,39,40,none,1,1,280,399,279
+74,Flinch,0,ps4,1,1,62,61,62,none,1,1,389,539,575
+75,Cower,0,ps4,3,3,46,45,46,none,1,1,316,520,377
+76,CarWake,0,ps4,1,1,33,33,34,none,1,1,415,583,463
+77,Pigeon,0,ps4,8,2,65,64,65,none,1,1,707,739,884
+78,WingBeat,0,ps4,2,2,55,54,55,none,1,1,417,480,612
+79,Gull,0,ps4,1,1,29,28,29,none,1,1,416,648,476
+80,WingClap,0,ps4,3,3,50,49,50,none,1,1,463,504,517
+81,GullCry,0,laptop,1,1,49,48,49,none,1,1,508,480,646
+82,IdleHabit,0,ps4,2,2,97,96,97,none,1,1,900,990,1108
+83,PairWalk,0,ps4,2,2,38,37,38,none,0,1,521,970,593
+84,Exhaust,0,ps4,1,1,26,26,27,none,0,1,397,1090,476
+85,Litter,0,ps4,1,1,59,58,59,none,0,1,514,1313,612

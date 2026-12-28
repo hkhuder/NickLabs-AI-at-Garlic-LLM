@@ -43,6 +43,7 @@ Nothing asks you for keys on your own network.
 | understand model size limits, the 27B question and splitting a model over consoles | [docs/LARGE-MODELS.md](docs/LARGE-MODELS.md) |
 | know how NVIDIA's Dory 2.0 runs on the PS4 | [docs/DORY.md](docs/DORY.md) |
 | choose a model: scores of Dory and the 9B on a PS4 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) |
+| see how Dory does on real coding work next to Claude and Codex | [docs/DOSSIE.md](docs/DOSSIE.md) |
 | use Dory as an agent in my terminal | [docs/TERMINAL.md](docs/TERMINAL.md) |
 | know what the TV shows, and which parts Dory wrote | [docs/DASHBOARD.md](docs/DASHBOARD.md) |
 | something is wrong | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (and the **support bundle** on the Logs page) |
