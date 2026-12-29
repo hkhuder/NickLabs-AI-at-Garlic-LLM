@@ -173,6 +173,11 @@ def cmd_load(a):
     print(call('POST', f'/hub/v1/consoles/{a.console}/load', {'model': a.model}))
 
 
+def cmd_load_auto(a):
+    cid = a.console if a.console else ''
+    print(call('POST', f'/hub/v1/library/{a.model}/load-auto', {'console': cid}))
+
+
 def cmd_unload(a):
     print(call('POST', f'/hub/v1/consoles/{a.console}/unload'))
 
@@ -311,7 +316,7 @@ def cmd_setup(a):
                 watch(call('POST', '/hub/v1/models/import', {'source': 'ollama-local:' + ref, 'push_to': [c['id'] for c in s['consoles']]})['id'])
         elif ask('\nDownload Qwen3.5-4B from the Ollama registry (2.6 GB) and send it to your console(s)? (Y/n)', 'y').lower() == 'y':
             watch(call('POST', '/hub/v1/models/import', {'source': 'ollama:qwen3.5:4b', 'push_to': [c['id'] for c in s['consoles']]})['id'])
-    print(f'\nDone. Open the dashboard: {BASE}\nThen load a model on a console (dashboard -> Consoles, or `nlag load <model> <console>`).')
+    print(f'\nDone. Open the dashboard: {BASE}\nThen load a model on a console (dashboard -> Consoles, or `nlag load <model> <console>` or `nlag load-auto <model>`).')
 
 
 def main(argv=None):
@@ -333,6 +338,7 @@ def main(argv=None):
     p = sub.add_parser('push'); p.add_argument('model'); p.add_argument('console'); p.set_defaults(f=cmd_push)
     p = sub.add_parser('upgrade-kernel'); p.add_argument('model'); p.add_argument('--to'); p.set_defaults(f=cmd_upgrade_kernel)
     p = sub.add_parser('load'); p.add_argument('model'); p.add_argument('console'); p.set_defaults(f=cmd_load)
+    p = sub.add_parser('load-auto'); p.add_argument('model'); p.add_argument('console', nargs='?'); p.set_defaults(f=cmd_load_auto)
     p = sub.add_parser('unload'); p.add_argument('console'); p.set_defaults(f=cmd_unload)
     p = sub.add_parser('rm'); p.add_argument('model'); p.add_argument('console', nargs='?'); p.set_defaults(f=cmd_rm)
     p = sub.add_parser('jobs'); p.add_argument('action', nargs='?', choices=['list', 'watch', 'cancel']); p.add_argument('id', nargs='?'); p.set_defaults(f=cmd_jobs)

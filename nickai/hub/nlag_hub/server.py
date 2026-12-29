@@ -257,6 +257,38 @@ async def library_upgrade_kernel(request):
     return web.json_response(job.to_json(), status=202)
 
 
+async def library_load_auto(request):
+    """Load a model on a console with automatic kernel detection.
+
+    The console's engine will auto-select the appropriate kernel (kernels256, kernels128,
+    kernels64, or kernels.bin) based on that console's second GPU memory block size
+    and the model's context requirements. No explicit kernel selection needed on the hub.
+
+    Body: {"console": "ps4-1"}  (optional; if omitted, picks a console with the model installed)
+    """
+    mid = request.match_info['mid']
+    d = await body_json(request)
+    cid = d.get('console') if isinstance(d.get('console'), str) else None
+    fleet = request.app[FLEET]
+    if cid:
+        if not request.app[REGISTRY].get(cid):
+            return jerr(f'unknown console {cid!r}', 404)
+        return web.json_response(await fleet.load(cid, mid), status=202)
+    # no console given: pick an online console that has the model installed (least busy first)
+    choices = []
+    for c in request.app[REGISTRY].list():
+        try:
+            node = fleet.get_node(c['id'])
+        except Exception:
+            continue
+        if node.online and mid in node.installed() and not node.summary()['busy']:
+            choices.append((c['id'], node.summary()['busy']))
+    if not choices:
+        return jerr(f'no online console has {mid!r} installed', 404)
+    cid = choices[0][0]
+    return web.json_response(await fleet.load(cid, mid), status=202)
+
+
 async def library_push(request):
     mid = request.match_info['mid']
     d = await body_json(request)
@@ -532,6 +564,7 @@ def create_app(data_dir=None):
     r.add_delete('/hub/v1/library/{mid}', library_delete)
     r.add_post('/hub/v1/library/{mid}/push', library_push)
     r.add_post('/hub/v1/library/{mid}/upgrade-kernel', library_upgrade_kernel)
+    r.add_post('/hub/v1/library/{mid}/load-auto', library_load_auto)
     r.add_get('/hub/v1/jobs', jobs_list)
     r.add_get('/hub/v1/jobs/{jid}', jobs_get)
     r.add_post('/hub/v1/jobs/{jid}/cancel', jobs_cancel)
