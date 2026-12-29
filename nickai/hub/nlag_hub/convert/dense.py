@@ -13,7 +13,14 @@ from .dense_source import tokenizer
 from . import q34
 from .qwen35 import sha
 
-ARCH = {'qwen2': 1, 'qwen3': 2, 'llama': 3}
+ARCH = {
+    'qwen2': 1,
+    'qwen3': 2,
+    'llama': 3,
+    # llama.cpp family architectures sharing the llama weight/layout (packed as family 3 'llama'):
+    'mistral': 3, 'mistral3': 3, 'granite': 3, 'phi': 3,
+    'falcon3': 3, 'exaone': 3, 'smollm': 3, 'starcoder2': 3,
+}
 ARENA = 4448 << 20
 HEADER = struct.Struct('<4s10I2f128sQI')
 EXT = struct.Struct('<4I3fI')
