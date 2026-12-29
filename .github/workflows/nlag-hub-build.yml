@@ -1,21 +1,23 @@
 name: Build NickLabs Hub Docker Image
 
 on:
-  workflow_run:
-    workflows: [Build NickLabs Kernel Bins]
-    branches: [ main, kernels128-256 ]
-    types: [ completed ]
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'nickai/hub/**'
 
 env:
   REGISTRY: ghcr.io
-  # github.event.repository.slug is lowercase (owner/repo); required for GHCR
   IMAGE_NAME: ${{ github.event.repository.slug }}
+  IMAGE_TAG: ${{ github.run_number }}
+  # Push both a moving 'latest' and an immutable per-run tag
+  GHCR_TAG: ghcr.io/${{ github.event.repository.slug }}:latest
 
 jobs:
   build-image:
-    name: Build and push hub Docker image (with all kernels)
+    name: Build and push hub Docker image
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     permissions:
       contents: read
       packages: write
@@ -23,17 +25,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Download kernel artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: nlag-kernels
-          path: .
-
-      - name: Copy kernels into hub build context
+      - name: Verify kernel binaries in hub context
         run: |
-          find . -name 'kernels64.bin' -print -quit | xargs -I{} cp -f {} nickai/hub/kernels64.bin
-          find . -name 'kernels128.bin' -print -quit | xargs -I{} cp -f {} nickai/hub/kernels128.bin
-          find . -name 'kernels256.bin' -print -quit | xargs -I{} cp -f {} nickai/hub/kernels256.bin
           ls -la nickai/hub/kernels64.bin nickai/hub/kernels128.bin nickai/hub/kernels256.bin
 
       - name: Set up Docker buildx

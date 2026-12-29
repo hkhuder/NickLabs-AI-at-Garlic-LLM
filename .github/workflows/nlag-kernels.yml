@@ -1,18 +1,24 @@
 name: Build NickLabs Kernel Bins
 
 on:
-  push:
-    branches: [ main, kernels128-256 ]
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: 'Rebuild and commit kernel binaries (kernels64/128/256)'
+        required: false
+        default: 'false'
 
 jobs:
   build-kernels:
-    name: Build kernel binaries (kernels64/128/256)
+    name: Build kernel binaries
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: main
 
-      - name: Install zig toolchain (as zig.exe under GARLIC_TOOLCHAIN)
+      - name: Install zig toolchain
         run: |
           ZIG_VERSION="0.12.0"
           wget -q https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz
@@ -35,9 +41,17 @@ jobs:
         working-directory: ./pc
         run: python export_kernels_256.py
 
-      - name: Verify kernel binaries
+      - name: Commit rebuilt kernel binaries
+        if: github.event.inputs.rebuild == 'true'
         run: |
-          ls -la chat/assets_9b/kernels64.bin chat/assets_9b/kernels128.bin chat/assets_9b/kernels256.bin
+          cp chat/assets_9b/kernels64.bin nickai/hub/kernels64.bin
+          cp chat/assets_9b/kernels128.bin nickai/hub/kernels128.bin
+          cp chat/assets_9b/kernels256.bin nickai/hub/kernels256.bin
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add nickai/hub/kernels*.bin chat/assets_9b/kernels*.bin
+          git commit -m "Rebuilt kernel binaries (kernels64/128/256)" || echo "nothing to commit"
+          git push
 
       - name: Upload kernel artifacts
         uses: actions/upload-artifact@v4
