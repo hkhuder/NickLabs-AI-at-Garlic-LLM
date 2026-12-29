@@ -8,7 +8,11 @@ COPY assets ./assets
 # kernels64.bin (64K context, 8 cache blocks) on top of the stock kernels.bin (32K).
 # The engine auto-selects it for a 9B model when a >=512 MiB second GPU memory
 # block is allocated; otherwise it falls back to kernels.bin.
+# kernels128.bin (128K context, 16 cache blocks) and kernels256.bin (256K context, 32 cache blocks)
+# are auto-selected based on the console's second GPU memory block size and model context.
 COPY kernels64.bin ./assets/
+COPY kernels128.bin ./assets/
+COPY kernels256.bin ./assets/
 COPY skills ./skills
 COPY dist ./dist
 RUN useradd -m -u 1000 nlag && mkdir -p /data /import && chown nlag /data
