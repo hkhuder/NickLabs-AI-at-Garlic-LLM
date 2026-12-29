@@ -45,6 +45,7 @@ jobs:
           context: ./nickai/hub
           file: ./nickai/hub/Dockerfile.kernels64
           push: true
+          platforms: linux/arm64
           tags: |
             ${{ env.REGISTRY }}/${{ steps.img.outputs.image_name }}:kernels64
             ${{ env.REGISTRY }}/${{ steps.img.outputs.image_name }}:latest
