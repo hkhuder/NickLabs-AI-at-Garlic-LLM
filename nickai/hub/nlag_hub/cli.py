@@ -8,6 +8,7 @@
   nlag ollama                              models found in your local Ollama
   nlag pull SOURCE [--to ID,ID] [--name N] download/convert a model: qwen3.5:4b (Ollama registry), hf:Qwen/Qwen3.5-4B, ollama-local:qwen3.5:4b, path:/import/x.gguf
   nlag push MODEL CONSOLE                  send a model from this computer to a console
+  nlag upgrade-kernel MODEL [--to CONSOLE,...]  upgrade kernel (kernels64.bin) for a model and re-deploy to consoles
   nlag load MODEL CONSOLE | nlag unload CONSOLE
   nlag rm MODEL [CONSOLE]                  delete a model from this computer (or from a console)
   nlag jobs [watch ID | cancel ID]
@@ -158,6 +159,14 @@ def cmd_pull(a):
 
 def cmd_push(a):
     watch(call('POST', f'/hub/v1/library/{a.model}/push', {'console': a.console})['id'])
+
+
+def cmd_upgrade_kernel(a):
+    to = [x for x in (a.to or '').split(',') if x]
+    d = {'consoles': to} if to else {}
+    j = call('POST', f'/hub/v1/library/{a.model}/upgrade-kernel', d)['id']
+    print(f'job {j}: upgrade kernel {a.model}')
+    watch(j)
 
 
 def cmd_load(a):
@@ -322,6 +331,7 @@ def main(argv=None):
     sub.add_parser('ollama').set_defaults(f=cmd_ollama)
     p = sub.add_parser('pull'); p.add_argument('source'); p.add_argument('--to'); p.add_argument('--name'); p.add_argument('--kv-precision', choices=['fp16', 'int8'], default='fp16'); p.add_argument('--context', type=int); p.set_defaults(f=cmd_pull)
     p = sub.add_parser('push'); p.add_argument('model'); p.add_argument('console'); p.set_defaults(f=cmd_push)
+    p = sub.add_parser('upgrade-kernel'); p.add_argument('model'); p.add_argument('--to'); p.set_defaults(f=cmd_upgrade_kernel)
     p = sub.add_parser('load'); p.add_argument('model'); p.add_argument('console'); p.set_defaults(f=cmd_load)
     p = sub.add_parser('unload'); p.add_argument('console'); p.set_defaults(f=cmd_unload)
     p = sub.add_parser('rm'); p.add_argument('model'); p.add_argument('console', nargs='?'); p.set_defaults(f=cmd_rm)

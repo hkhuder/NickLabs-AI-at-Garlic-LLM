@@ -244,6 +244,19 @@ async def library_delete(request):
     return web.json_response({'removed': request.match_info['mid']})
 
 
+async def library_upgrade_kernel(request):
+    mid = request.match_info['mid']
+    d = await body_json(request)
+    push_to = [c for c in (d.get('consoles') or []) if isinstance(c, str)]
+    reg = request.app[REGISTRY]
+    consoles = {c['id']: c for c in reg.list()}
+    for cid in push_to:
+        if cid not in consoles:
+            return jerr(f'unknown console {cid!r}', 404)
+    job = request.app[JOBS].start('upgrade-kernel', f'upgrade kernel {mid}', models.upgrade_kernel_job(mid, push_to or None))
+    return web.json_response(job.to_json(), status=202)
+
+
 async def library_push(request):
     mid = request.match_info['mid']
     d = await body_json(request)
@@ -518,6 +531,7 @@ def create_app(data_dir=None):
     r.add_get('/hub/v1/library', library_list)
     r.add_delete('/hub/v1/library/{mid}', library_delete)
     r.add_post('/hub/v1/library/{mid}/push', library_push)
+    r.add_post('/hub/v1/library/{mid}/upgrade-kernel', library_upgrade_kernel)
     r.add_get('/hub/v1/jobs', jobs_list)
     r.add_get('/hub/v1/jobs/{jid}', jobs_get)
     r.add_post('/hub/v1/jobs/{jid}/cancel', jobs_cancel)

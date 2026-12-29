@@ -1,5 +1,6 @@
 """The model library (bundles built on the user's computer) and the background jobs that fill it and push it to consoles."""
 import json
+import hashlib
 import math
 import pathlib
 import shutil
@@ -113,6 +114,34 @@ def library_get(model_id):
         if m['id'] == model_id:
             return m
     return None
+
+
+def upgrade_kernel(model_id, note=lambda *a: None, cancelled=lambda: False):
+    """Repackage an existing library bundle with kernels64.bin (64K context) in place of kernels.bin (32K).
+
+    Copies kernels64.bin from the hub assets dir into the model's library bundle,
+    extends the bundle's trust manifest with its sha256, and returns nothing.
+    Call push() afterwards to redeploy to consoles that have the model loaded.
+
+    kernels64.bin is produced by `python pc/export_kernels_9b.py --blocks=8` and
+    must sit in core.ASSETS (shipped via Dockerfile.kernels64's COPY kernels64.bin ./assets/).
+    The engine auto-selects kernels64.bin for a 9B model with a second GPU memory
+    block >= 512 MiB (context >= 64K); otherwise kernels.bin (32K) stays active.
+    """
+    m = library_get(model_id)
+    if not m:
+        raise sourcing.SourceError(f'{model_id!r} is not in the library')
+    bundle_dir = LIB() / model_id
+    if not bundle_dir.is_dir():
+        raise sourcing.SourceError(f'{model_id!r} bundle missing on disk')
+    k64 = core.ASSETS / 'kernels64.bin'
+    if not k64.is_file():
+        raise sourcing.SourceError('kernels64.bin not found in hub assets; export it with `python pc/export_kernels_9b.py --blocks=8`')
+    dest = bundle_dir / 'kernels64.bin'
+    shutil.copyfile(k64, dest)
+    m['trust']['kernels64.bin'] = hashlib.sha256(dest.read_bytes()).hexdigest()
+    (bundle_dir / 'meta.json').write_text(json.dumps(m, indent=1))
+    return m
 
 
 def library_delete(model_id):
@@ -251,6 +280,36 @@ def push_job(model_id, console):
     def run(job, note):
         return push(model_id, console, note, job.cancel.is_set)
     return run
+
+
+def upgrade_kernel_job(model_id, consoles=None, note=lambda *a: None, cancelled=lambda: False):
+    """Upgrade a library model bundle with kernels64.bin and re-push to consoles.
+
+    Copies kernels64.bin from hub assets into the model's bundle folder,
+    updates the trust manifest, then re-pushes the updated bundle to the
+    supplied console IDs, or to all consoles where the model is currently loaded.
+
+    Returns a dict of console_id -> push result, and the model info dict.
+    """
+    m = library_get(model_id)
+    if not m:
+        raise sourcing.SourceError(f'{model_id!r} is not in the library')
+    # copy kernels64.bin into the bundle directory
+    upgrade_kernel(model_id, note, cancelled)
+    # consoles to redeploy to: the supplied ids, else every registered console
+    targets = set(consoles or ())
+    if not targets:
+        targets = {c['id'] for c in core.REGISTRY.list()}
+    if not targets:
+        raise sourcing.SourceError('no consoles registered; add one first or pass consoles=')
+    # push the updated bundle to each target console
+    results = {}
+    for cid in targets:
+        c = core.REGISTRY.get(cid)
+        if not c:
+            raise sourcing.SourceError(f'unknown console {cid}')
+        results[cid] = push(model_id, c, note, cancelled)
+    return {'model': model_id, 'pushed': results}
 
 
 def install_pkg_job(console, pkg_path):
