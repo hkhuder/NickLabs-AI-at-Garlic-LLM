@@ -64,6 +64,7 @@ From Leonardo Alegría's [Garlic LLM](https://github.com/leonardo-alegria/garlic
 
 * **The GPU inference engine** (`chat/engine.c`). The console app includes it with small added hooks for memory and fault handling, and otherwise unmodified.
 * **The compiled GPU kernels and the tokenizer** (`nickai/hub/assets/kernels.bin`, `tokenizer.bin`).
+* **kernels64.bin** — a second kernel with 64K context (8 cache blocks) that can be loaded alongside `kernels.bin` when a 9B model has a second GPU memory block allocated (≥512 MiB). See the [upgrade-kernel](/#upgrade-kernel) feature below.
 * **The 4-bit quantization format and its quantizer.** Our converter uses the engine's own quantizer and writes a `model.idx` that is byte-identical to the one Garlic ships for Qwen3.5-4B.
 * **The Qwen3.5-9B build** (mixed 4/3-bit with its speed-up head) that Garlic ships.
 

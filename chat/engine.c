@@ -258,15 +258,33 @@ static int load_kernels(Engine* e, const char* dir) {
         if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
         say("27B: %s", d ? "kernels32.bin (the attention laid out for 32K)" : "no kernels32.bin: 16K at most");
     }
-    // The 9B with a second block of GPU memory that makes room for 64K (pc/budget_9b.py) and no smaller context asked
-    // for: kernels64.bin, the same set with the attention laid out for 8 cache blocks (pc/export_kernels_9b.py
-    // --blocks=8). Else, or without that file, kernels.bin.
-    if (engine_is_9b(e) && eng_ext_addr && eng_ext_size >= (SPREAD_64K_MIB << 20) &&
-        (!eng_ctx_max || eng_ctx_max >= 8 * 8192)) {
-        snprintf(path, sizeof(path), "%s/kernels64.bin", dir);
-        d = read_file(path, &size);
-        if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
-        say("second block: %s", d ? "kernels64.bin (the attention laid out for 64K)" : "no kernels64.bin: 32K at most");
+    // The 9B with a second block: try 256K (32 blocks) first, then 128K (16 blocks), then 64K (8 blocks).
+    // Each requires eng_ext_size >= threshold and eng_ctx_max >= blocks * 8192.
+    if (!d && engine_is_9b(e) && eng_ext_addr) {
+        int got = 0;
+        // 256K: 32 blocks, need ext_size >= 2048MiB and ctx_max >= 256K
+        if (!got && eng_ext_size >= (2048ull << 20) && (!eng_ctx_max || eng_ctx_max >= 32 * 8192)) {
+            snprintf(path, sizeof(path), "%s/kernels256.bin", dir);
+            d = read_file(path, &size);
+            if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
+            if (d) say("9B: %s", d ? "kernels256.bin (32 blocks: 256K)" : "no kernels256.bin: 128K at most");
+            got = d != NULL;
+        }
+        // 128K: 16 blocks, need ext_size >= 1024MiB and ctx_max >= 128K
+        if (!got && eng_ext_size >= (1024ull << 20) && (!eng_ctx_max || eng_ctx_max >= 16 * 8192)) {
+            snprintf(path, sizeof(path), "%s/kernels128.bin", dir);
+            d = read_file(path, &size);
+            if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
+            if (d) say("9B: %s", d ? "kernels128.bin (16 blocks: 128K)" : "no kernels128.bin: 64K at most");
+            got = d != NULL;
+        }
+        // 64K: 8 blocks, need ext_size >= 512MiB and ctx_max >= 64K (existing condition)
+        if (!got && eng_ext_size >= (512ull << 20) && (!eng_ctx_max || eng_ctx_max >= 8 * 8192)) {
+            snprintf(path, sizeof(path), "%s/kernels64.bin", dir);
+            d = read_file(path, &size);
+            if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
+            if (d) say("9B: %s", d ? "kernels64.bin (8 blocks: 64K)" : "no kernels64.bin: 32K at most");
+        }
     }
     if (!d) {
         snprintf(path, sizeof(path), "%s/kernels.bin", dir);
@@ -362,8 +380,10 @@ static int load_kernels(Engine* e, const char* dir) {
         // argument: the cache can hold 16K (positions 8192.. in kv_hi)
         for (int i = 0; i < e->nk; i++) {
             if (!strcmp(e->k[i].name, "mm_q4i_rows")) e->tq16 = 1;
-            if (!strcmp(e->k[i].name, "tq_blocks4")) e->tq32 = 1;   // (its attn_tq.h addresses 4 blocks: 32K)
+            if (!strcmp(e->k[i].name, "tq_blocks4")) e->tq32 = 1;   // (4 blocks: 32K)
             if (!strcmp(e->k[i].name, "tq_blocks8")) e->tq32 = e->tq64 = 1;   // (8 blocks: 64K)
+            if (!strcmp(e->k[i].name, "tq_blocks16")) e->tq32 = 1;   // (16 blocks: 128K)
+            if (!strcmp(e->k[i].name, "tq_blocks32")) e->tq32 = 1;   // (32 blocks: 256K)
         }
     }
     // the prompt in batches (shaders/prefill.h); the same kernels.bin has the TurboQuant kernels for 16K (split).
