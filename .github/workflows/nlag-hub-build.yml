@@ -71,7 +71,10 @@ jobs:
 
       - name: Copy kernels into hub build context
         run: |
-          cp chat/assets_9b/kernels64.bin chat/assets_9b/kernels128.bin chat/assets_9b/kernels256.bin nickai/hub/
+          find . -name 'kernels64.bin' -print -quit | xargs -I{} cp -f {} nickai/hub/kernels64.bin
+          find . -name 'kernels128.bin' -print -quit | xargs -I{} cp -f {} nickai/hub/kernels128.bin
+          find . -name 'kernels256.bin' -print -quit | xargs -I{} cp -f {} nickai/hub/kernels256.bin
+          ls -la nickai/hub/kernels64.bin nickai/hub/kernels128.bin nickai/hub/kernels256.bin
 
       - name: Set up Docker buildx
         uses: docker/setup-buildx-action@v3
