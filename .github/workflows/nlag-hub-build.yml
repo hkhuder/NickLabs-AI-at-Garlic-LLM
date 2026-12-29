@@ -6,7 +6,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  # github.event.repository.slug is lowercase (owner/repo); required for GHCR
+  IMAGE_NAME: ${{ github.event.repository.slug }}
 
 jobs:
   build-kernels:
