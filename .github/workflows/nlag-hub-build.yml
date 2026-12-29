@@ -1,8 +1,10 @@
-name: Build NickLabs Hub & Kernel Bins
+name: Build NickLabs Hub Docker Image
 
 on:
-  push:
+  workflow_run:
+    workflows: [Build NickLabs Kernel Bins]
     branches: [ main, kernels128-256 ]
+    types: [ completed ]
 
 env:
   REGISTRY: ghcr.io
@@ -10,53 +12,10 @@ env:
   IMAGE_NAME: ${{ github.event.repository.slug }}
 
 jobs:
-  build-kernels:
-    name: Build kernel binaries (kernels64/128/256)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install zig toolchain (as zig.exe under GARLIC_TOOLCHAIN)
-        run: |
-          ZIG_VERSION="0.12.0"
-          wget -q https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz
-          tar -xf zig-linux-x86_64-${ZIG_VERSION}.tar.xz
-          mkdir -p "$HOME/toolchain/zig"
-          cp zig-linux-x86_64-${ZIG_VERSION}/zig "$HOME/toolchain/zig/zig.exe"
-          export GARLIC_TOOLCHAIN="$HOME/toolchain"
-          echo "GARLIC_TOOLCHAIN=$GARLIC_TOOLCHAIN" >> $GITHUB_ENV
-          "$HOME/toolchain/zig/zig.exe" version
-
-      - name: Build kernels64 (TQ_BLOCKS=8, 64K context)
-        working-directory: ./pc
-        run: python export_kernels_9b.py --blocks=8
-
-      - name: Build kernels128 (TQ_BLOCKS=16, 128K context)
-        working-directory: ./pc
-        run: python export_kernels_128.py
-
-      - name: Build kernels256 (TQ_BLOCKS=32, 256K context)
-        working-directory: ./pc
-        run: python export_kernels_256.py
-
-      - name: Verify kernel binaries
-        run: |
-          ls -la chat/assets_9b/kernels64.bin chat/assets_9b/kernels128.bin chat/assets_9b/kernels256.bin
-
-      - name: Upload kernel artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: nlag-kernels
-          path: |
-            chat/assets_9b/kernels64.bin
-            chat/assets_9b/kernels128.bin
-            chat/assets_9b/kernels256.bin
-
   build-image:
     name: Build and push hub Docker image (with all kernels)
-    needs: build-kernels
     runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     permissions:
       contents: read
       packages: write
