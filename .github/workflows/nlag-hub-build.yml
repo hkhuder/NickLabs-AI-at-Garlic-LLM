@@ -9,10 +9,6 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.event.repository.slug }}
-  IMAGE_TAG: ${{ github.run_number }}
-  # Push both a moving 'latest' and an immutable per-run tag
-  GHCR_TAG: ghcr.io/${{ github.event.repository.slug }}:latest
 
 jobs:
   build-image:
@@ -24,6 +20,10 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Compute lowercase image name
+        id: img
+        run: echo "image_name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
 
       - name: Verify kernel binaries in hub context
         run: |
@@ -46,5 +46,5 @@ jobs:
           file: ./nickai/hub/Dockerfile.kernels64
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:kernels64
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            ${{ env.REGISTRY }}/${{ steps.img.outputs.image_name }}:kernels64
+            ${{ env.REGISTRY }}/${{ steps.img.outputs.image_name }}:latest
