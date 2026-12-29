@@ -12,7 +12,7 @@ from . import stage_plan
 from .ftp import sha256_file
 
 RECORD = struct.Struct('<QQIIQI')
-SHARED = ('kernels.bin', 'tokenizer.bin')
+SHARED = ('kernels.bin', 'tokenizer.bin', 'kernels64.bin')
 
 
 def encode(document):
