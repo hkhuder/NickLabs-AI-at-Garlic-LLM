@@ -68,8 +68,11 @@ class Bundle:
         if idx[52:180].split(b'\0', 1)[0].split(b'/')[-1] != self.weights.encode():
             raise ValueError('index and manifest weights names differ')
         for name in (*SHARED, 'model.idx', self.weights):
-            if self.meta['files'][name]['bytes'] != (self.root / name).stat().st_size:
+            if name in self.meta['files'] and self.meta['files'][name]['bytes'] != (self.root / name).stat().st_size:
                 raise ValueError(f'{name} size differs from manifest')
+            if name in SHARED and name not in self.meta['files']:
+                # optional asset (e.g. kernels64.bin) not shipped in this bundle — skip validation
+                continue
         disk_size = self.meta['files'][self.weights]['bytes']
         for i, (off, size, _, _, scales, _) in enumerate(self.records):
             disk = self.disk_embed and i == 0 or self.ids and i == count - 1
@@ -138,7 +141,11 @@ class Bundle:
             if i and lo != ranges[i-1]['l1']:
                 raise ValueError('stage ranges must be contiguous')
             layout, total = self.layout(lo, hi)
-            files = {n: dict(self.meta['files'][n]) for n in SHARED}
+            # kernels64.bin is optional (only present when 9B with second GPU block); guard against old bundles
+        files = {}
+        for n in SHARED:
+            if n in self.meta['files']:
+                files[n] = dict(self.meta['files'][n])
             for name, size in [('model.idx', len(self.index)), (self.weights, total)]:
                 files[name] = dict(bytes=size, sha256='0' * 64)
             meta = {k: v for k, v in self.meta.items() if k not in ('files', 'mtp_weights')}
@@ -198,6 +205,8 @@ class Bundle:
                 (folder / 'model.idx').write_bytes(idx)
                 manifest['files']['model.idx'] = file_info(folder / 'model.idx')
                 for name in SHARED:
+                    if not (self.root / name).is_file():
+                        continue  # optional asset (e.g. kernels64.bin) not shipped in this bundle
                     shutil.copyfile(self.root / name, folder / name)
                     if file_info(folder / name) != manifest['files'][name]:
                         raise ValueError(f'{name} differs from source manifest')

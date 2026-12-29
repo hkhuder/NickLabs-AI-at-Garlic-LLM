@@ -228,6 +228,10 @@ def make_bundle(build_dir, out_dir, name, arch, assets_dir, display_name=None, q
     (out / 'model.idx').write_bytes(model_idx(meta, f'{name}-q4i'))
     for f in ('kernels.bin', 'tokenizer.bin'):
         shutil.copyfile(assets / f, out / f)
+    # kernels64.bin (64K context, 8 cache blocks) — included when the asset is present
+    k64 = assets / 'kernels64.bin'
+    if k64.is_file():
+        shutil.copyfile(k64, out / 'kernels64.bin')
     try:
         os.link(build / wname, out / wname)
     except OSError:
@@ -236,5 +240,5 @@ def make_bundle(build_dir, out_dir, name, arch, assets_dir, display_name=None, q
     manifest = {'version': 1, 'architecture': arch, 'name': display_name or f'{arch}-garlic', 'context_length': MAX_SEQ, 'weights': wname, 'files': files,
                 'template': 'garlic-qwen35-no-thinking-v1', 'quantization': quantization, 'mtp': False}
     (out / 'bundle.json').write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
-    trust = {'model.idx': files['model.idx']['sha256'], 'kernels.bin': files['kernels.bin']['sha256'], 'tokenizer.bin': files['tokenizer.bin']['sha256'], 'weights': files[wname]['sha256']}
+    trust = {'model.idx': files['model.idx']['sha256'], 'kernels.bin': files['kernels.bin']['sha256'], 'kernels64.bin': files.get('kernels64.bin', {'sha256': '0' * 64})['sha256'], 'tokenizer.bin': files['tokenizer.bin']['sha256'], 'weights': files[wname]['sha256']}
     return {'dir': str(out), 'trust': trust, 'weights_bytes': files[wname]['bytes'], 'name': manifest['name'], 'files': files}
