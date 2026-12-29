@@ -92,27 +92,3 @@ jobs:
           tags: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:kernels64
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-
-  deploy-k3s:
-    name: Deploy updated image to k3s cluster
-    needs: build-image
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up kubectl
-        run: |
-          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
-          chmod +x kubectl
-          sudo mv kubectl /usr/local/bin/kubectl
-
-      - name: Import kubeconfig
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG_DATA }}" | base64 -d > ~/.kube/config
-
-      - name: Update hub deployment image
-        run: |
-          kubectl -n nlag set image deployment/nlag-hub nlag-hub=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:kernels64 --record || true
-          kubectl -n nlag rollout status deployment/nlag-hub --timeout=120s || true
