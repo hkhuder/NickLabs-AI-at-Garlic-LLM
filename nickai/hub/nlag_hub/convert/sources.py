@@ -102,12 +102,11 @@ class HFSource:
         self._prefix = self._detect_prefix()
 
     def _detect_prefix(self):
-        """Some fine-tunes store the text model under 'language_model.model.' instead of 'model.language_model.'."""
-        if PREFIX + 'embed_tokens.weight' in self.wmap:
-            return PREFIX
-        alt = 'language_model.model.'
-        if alt + 'embed_tokens.weight' in self.wmap:
-            return alt
+        """Map the canonical Qwen3.5 text prefix onto whatever the checkpoint actually uses:
+        'model.language_model.' (Qwen3.5), 'language_model.model.' (some fine-tunes) or 'model.' (dense llama/qwen2/qwen3)."""
+        for pfx in (PREFIX, 'language_model.model.', 'model.'):
+            if pfx + 'embed_tokens.weight' in self.wmap:
+                return pfx
         raise KeyError(PREFIX + 'embed_tokens.weight')
 
     def _key(self, name):
