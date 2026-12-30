@@ -260,7 +260,7 @@ async def library_upgrade_kernel(request):
 async def library_load_auto(request):
     """Load a model on a console with automatic kernel detection.
 
-    The console's engine will auto-select the appropriate kernel (kernels256, kernels128,
+    The console's engine will auto-select the appropriate kernel (kernels32 for 27B,
     kernels64, or kernels.bin) based on that console's second GPU memory block size
     and the model's context requirements. No explicit kernel selection needed on the hub.
 

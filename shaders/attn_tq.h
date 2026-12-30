@@ -31,25 +31,17 @@
 #define TQ_AT(c, p) ((global void*)((global uchar*)(c) + (ulong)((p) / TQ_SEQ) * split))
 
 // Only its name matters: a kernels.bin that has it addresses TQ_BLOCKS blocks (chat/engine.c tq32), an older one two
-// TurboQuant blocks kernel: each addresses TQ_BLOCKS cache blocks
-// (chat/engine.c reads the function name: tq_blocks4/tq_blocks8/tq_blocks16/tq_blocks32)
+#if TQ_BLOCKS == 4
 kernel __attribute__((reqd_work_group_size(64, 1, 1)))
-void tq_blocks(global uint* out) {
+void tq_blocks4(global uint* out) {
     if (GID == 0 && LID == 0) out[0] = TQ_BLOCKS;
 }
-
-// Convenience aliases — engine/loader matches on these names
-#if TQ_BLOCKS == 4
-#define tq_blocks4 tq_blocks
 #endif
 #if TQ_BLOCKS == 8
-#define tq_blocks8 tq_blocks
-#endif
-#if TQ_BLOCKS == 16
-#define tq_blocks16 tq_blocks
-#endif
-#if TQ_BLOCKS == 32
-#define tq_blocks32 tq_blocks
+kernel __attribute__((reqd_work_group_size(64, 1, 1)))
+void tq_blocks8(global uint* out) {   // (chat/engine.c tq64)
+    if (GID == 0 && LID == 0) out[0] = TQ_BLOCKS;
+}
 #endif
 
 // x[m] = element j + 64 m of a 256-vector held by 64 threads (one wave). Multiplies it by the signs, then applies

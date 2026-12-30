@@ -27,7 +27,7 @@ jobs:
 
       - name: Verify kernel binaries in hub context
         run: |
-          ls -la nickai/hub/kernels64.bin nickai/hub/kernels128.bin nickai/hub/kernels256.bin
+          ls -la nickai/hub/kernels64.bin nickai/hub/kernels32.bin
 
       - name: Set up Docker buildx
         uses: docker/setup-buildx-action@v3

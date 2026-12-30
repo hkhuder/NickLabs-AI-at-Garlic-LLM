@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       rebuild:
-        description: 'Rebuild and commit kernel binaries (kernels64/128/256)'
+        description: 'Rebuild and commit kernel binaries (kernels64)'
         required: false
         default: 'false'
 
@@ -33,24 +33,14 @@ jobs:
         working-directory: ./pc
         run: python export_kernels_9b.py --blocks=8
 
-      - name: Build kernels128 (TQ_BLOCKS=16, 128K context)
-        working-directory: ./pc
-        run: python export_kernels_128.py
-
-      - name: Build kernels256 (TQ_BLOCKS=32, 256K context)
-        working-directory: ./pc
-        run: python export_kernels_256.py
-
       - name: Commit rebuilt kernel binaries
         if: github.event.inputs.rebuild == 'true'
         run: |
           cp chat/assets_9b/kernels64.bin nickai/hub/kernels64.bin
-          cp chat/assets_9b/kernels128.bin nickai/hub/kernels128.bin
-          cp chat/assets_9b/kernels256.bin nickai/hub/kernels256.bin
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add nickai/hub/kernels*.bin chat/assets_9b/kernels*.bin
-          git commit -m "Rebuilt kernel binaries (kernels64/128/256)" || echo "nothing to commit"
+          git commit -m "Rebuilt kernel binaries (kernels64)" || echo "nothing to commit"
           git push
 
       - name: Upload kernel artifacts
@@ -59,5 +49,3 @@ jobs:
           name: nlag-kernels
           path: |
             chat/assets_9b/kernels64.bin
-            chat/assets_9b/kernels128.bin
-            chat/assets_9b/kernels256.bin
