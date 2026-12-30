@@ -40,6 +40,15 @@ def probe(console, timeout=5):
 
 
 def remote_size(f, path):
+    """Full 64-bit size by MLST first: the PS4 FTP server's SIZE command truncates sizes >= 4 GiB to 32 bits."""
+    try:
+        resp = f.sendcmd('MLST ' + path)
+        for line in resp.splitlines():
+            for field in line.split(';'):
+                if field.strip().startswith('size='):
+                    return int(field.split('=', 1)[1])
+    except (ftplib.error_perm, ValueError, IndexError):
+        pass
     try:
         return f.size(path)
     except ftplib.error_perm:
