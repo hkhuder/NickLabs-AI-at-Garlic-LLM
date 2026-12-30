@@ -258,13 +258,15 @@ static int load_kernels(Engine* e, const char* dir) {
         if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
         say("27B: %s", d ? "kernels32.bin (the attention laid out for 32K)" : "no kernels32.bin: 16K at most");
     }
-    // The 9B with a second block of 512 MiB or more and 64K asked for: kernels64.bin (8 cache blocks).
-    if (!d && engine_is_9b(e) && eng_ext_addr && eng_ext_size >= (512ull << 20) &&
+    // The 9B with a second block of GPU memory that makes room for 64K (pc/budget_9b.py) and no smaller context asked
+    // for: kernels64.bin, the same set with the attention laid out for 8 cache blocks (pc/export_kernels_9b.py
+    // --blocks=8). Else, or without that file, kernels.bin.
+    if (engine_is_9b(e) && eng_ext_addr && eng_ext_size >= (SPREAD_64K_MIB << 20) &&
         (!eng_ctx_max || eng_ctx_max >= 8 * 8192)) {
         snprintf(path, sizeof(path), "%s/kernels64.bin", dir);
         d = read_file(path, &size);
         if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
-        if (d) say("9B: %s", d ? "kernels64.bin (8 blocks: 64K)" : "no kernels64.bin: 32K at most");
+        say("second block: %s", d ? "kernels64.bin (the attention laid out for 64K)" : "no kernels64.bin: 32K at most");
     }
     if (!d) {
         snprintf(path, sizeof(path), "%s/kernels.bin", dir);
@@ -360,7 +362,7 @@ static int load_kernels(Engine* e, const char* dir) {
         // argument: the cache can hold 16K (positions 8192.. in kv_hi)
         for (int i = 0; i < e->nk; i++) {
             if (!strcmp(e->k[i].name, "mm_q4i_rows")) e->tq16 = 1;
-            if (!strcmp(e->k[i].name, "tq_blocks4")) e->tq32 = 1;   // (4 blocks: 32K)
+            if (!strcmp(e->k[i].name, "tq_blocks4")) e->tq32 = 1;   // (its attn_tq.h addresses 4 blocks: 32K)
             if (!strcmp(e->k[i].name, "tq_blocks8")) e->tq32 = e->tq64 = 1;   // (8 blocks: 64K)
         }
     }
