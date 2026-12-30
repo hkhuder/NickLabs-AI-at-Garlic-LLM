@@ -152,7 +152,7 @@ def cmd_pull(a):
     if not src.startswith(('ollama:', 'ollama-local:', 'hf:', 'path:')):
         src = 'ollama:' + src
     to = [x for x in (a.to or '').split(',') if x]
-    j = call('POST', '/hub/v1/models/import', {'source': src, 'name': a.name, 'push_to': to, 'kv_precision': a.kv_precision, 'context': a.context})
+    j = call('POST', '/hub/v1/models/import', {'source': src, 'name': a.name, 'push_to': to, 'kv_precision': a.kv_precision, 'context': a.context, 'quant': a.quant})
     print(f'job {j["id"]}: {j["title"]}')
     watch(j['id'])
 
@@ -334,7 +334,7 @@ def main(argv=None):
     apply.set_defaults(f=cmd_cluster_apply)
     sub.add_parser('models').set_defaults(f=cmd_models)
     sub.add_parser('ollama').set_defaults(f=cmd_ollama)
-    p = sub.add_parser('pull'); p.add_argument('source'); p.add_argument('--to'); p.add_argument('--name'); p.add_argument('--kv-precision', choices=['fp16', 'int8'], default='fp16'); p.add_argument('--context', type=int); p.set_defaults(f=cmd_pull)
+    p = sub.add_parser('pull'); p.add_argument('source'); p.add_argument('--to'); p.add_argument('--name'); p.add_argument('--kv-precision', choices=['fp16', 'int8'], default='fp16'); p.add_argument('--quant', choices=['q8', 'q4', 'q34', 'q3'], default='q8'); p.add_argument('--context', type=int); p.set_defaults(f=cmd_pull)
     p = sub.add_parser('push'); p.add_argument('model'); p.add_argument('console'); p.set_defaults(f=cmd_push)
     p = sub.add_parser('upgrade-kernel'); p.add_argument('model'); p.add_argument('--to'); p.set_defaults(f=cmd_upgrade_kernel)
     p = sub.add_parser('load'); p.add_argument('model'); p.add_argument('console'); p.set_defaults(f=cmd_load)

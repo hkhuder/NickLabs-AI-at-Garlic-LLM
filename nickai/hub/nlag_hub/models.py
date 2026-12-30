@@ -169,7 +169,7 @@ def _safe_import_path(p):
     return p
 
 
-def build_from_source(src, model_id, origin, note, cancelled, size_hint='', *, context=None, kv_precision='fp16'):
+def build_from_source(src, model_id, origin, note, cancelled, size_hint='', *, context=None, kv_precision='fp16', quant='q8'):
     """Convert an opened source into a library bundle. Returns the library meta."""
     cfg = src.cfg
     arch = cfg.get('model_type')
@@ -179,7 +179,7 @@ def build_from_source(src, model_id, origin, note, cancelled, size_hint='', *, c
         est = hybrid27.layout(cfg)[0]['size']
         arch = 'qwen3.5-27b'
     elif is_dense:
-        est = dense.check_fit(cfg, pipeline=True, kv_precision=kv_precision)
+        est = dense.check_fit(cfg, pipeline=True, kv_precision=kv_precision, quant=quant)
     else:
         if arch == 'dory2':
             raise ValueError('Dory2 models are not supported by the hub converter: convert them with the desktop convert_dory.py tool')
@@ -204,12 +204,13 @@ def build_from_source(src, model_id, origin, note, cancelled, size_hint='', *, c
             built = hybrid27.build_bundle(src, staged, core.ASSETS, note, cancelled)
         elif is_dense:
             built = dense.build_bundle(src, staged, model_id, core.ASSETS, note, cancelled, pipeline=True,
-                                       context=context, kv_precision=kv_precision)
+                                       context=context, kv_precision=kv_precision, quant=quant)
         else:
             qwen35.convert(src, work, model_id, progress=note, cancelled=cancelled)
             built = qwen35.make_bundle(work, staged, model_id, arch, core.ASSETS, display_name=model_id)
         meta = {'id': model_id, 'name': built['name'], 'arch': arch, 'origin': origin, 'bytes': built['weights_bytes'],
-                'created': int(time.time()), 'trust': built['trust'], 'quantization': 'q8b' if is_dense else ('q4i/q3i' if hybrid_pipeline else 'q4i'),
+                'created': int(time.time()), 'trust': built['trust'],
+                'quantization': {'q8': 'q8b', 'q4': 'q4i', 'q34': 'q4i+q3i', 'q3': 'q3i+q4i'}[quant] if is_dense else ('q4i/q3i' if hybrid_pipeline else 'q4i'),
                 'source_kind': src.kind}
         (staged / 'meta.json').write_text(json.dumps(meta, indent=1))
         if cancelled():
@@ -221,7 +222,7 @@ def build_from_source(src, model_id, origin, note, cancelled, size_hint='', *, c
     return meta
 
 
-def import_job(spec, name=None, push_to=(), consoles=None, *, context=None, kv_precision='fp16'):
+def import_job(spec, name=None, push_to=(), consoles=None, *, context=None, kv_precision='fp16', quant='q8'):
     """Return a job function for Jobs.start. spec: 'ollama-local:qwen3.5:4b' | 'ollama:qwen3.5:4b' | 'hf:Qwen/Qwen3.5-4B' | 'path:/import/model.gguf'."""
     kind, _, ref = spec.partition(':')
     if kind not in ('ollama-local', 'ollama', 'hf', 'path') or not ref:
@@ -257,7 +258,7 @@ def import_job(spec, name=None, push_to=(), consoles=None, *, context=None, kv_p
             raise sourcing.SourceError(f'{name!r} already exists in the library: choose another name or delete it first')
         if len(ftp.DATA + '/models/' + mid) >= 80:
             raise sourcing.SourceError('model name too long for the console (path limit): use at most ~40 characters')
-        meta = build_from_source(src, mid, origin, note, cancelled, hint, context=context, kv_precision=kv_precision)
+        meta = build_from_source(src, mid, origin, note, cancelled, hint, context=context, kv_precision=kv_precision, quant=quant)
         results = {}
         for cid in push_to:
             results[cid] = push(meta['id'], (consoles or {}).get(cid), note, cancelled)

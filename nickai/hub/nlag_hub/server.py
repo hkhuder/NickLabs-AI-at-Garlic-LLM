@@ -230,7 +230,7 @@ async def models_import(request):
         if not reg.get(c):
             return jerr(f'unknown console {c!r}', 404)
     fn = models.import_job(spec, d.get('name') or None, push_to, {c['id']: c for c in reg.list()},
-                           context=d.get('context'), kv_precision=d.get('kv_precision', 'fp16'))
+                           context=d.get('context'), kv_precision=d.get('kv_precision', 'fp16'), quant=d.get('quant', 'q8'))
     job = request.app[JOBS].start('import', f'import {spec}', fn)
     return web.json_response(job.to_json(), status=202)
 

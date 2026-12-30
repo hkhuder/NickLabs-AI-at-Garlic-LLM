@@ -164,7 +164,7 @@ def convert(src, out_dir, name='qwen3.5-garlic', progress=print, cancelled=lambd
             put_f32(f'{i}.k_norm', 1.0 + get(a + 'k_norm.weight'))
             put_q4(f'{i}.wqkv', [q_proj_part(a + 'q_proj.weight', 0), part(a + 'k_proj.weight'), part(a + 'v_proj.weight'),
                                  q_proj_part(a + 'q_proj.weight', 1)], cfg['hidden_size'])
-            put_q4(f'{i}.wo', [part(a + 'o_proj.weight')], cfg['hidden_size'])
+            put_q4(f'{i}.wo', [part(a + 'o_proj.weight')], src.shape(a + 'o_proj.weight')[1])
         else:
             a = p + 'linear_attn.'
             put_q4(f'{i}.w_in', [part(a + n) for n in ('in_proj_qkv.weight', 'in_proj_z.weight', 'in_proj_b.weight', 'in_proj_a.weight')],
@@ -173,9 +173,9 @@ def convert(src, out_dir, name='qwen3.5-garlic', progress=print, cancelled=lambd
             put_f32(f'{i}.A', -np.exp(get(a + 'A_log')))
             put_f32(f'{i}.dt_bias', get(a + 'dt_bias'))
             put_f32(f'{i}.gnorm', get(a + 'norm.weight'))
-            put_q4(f'{i}.wout', [part(a + 'out_proj.weight')], cfg['hidden_size'])
+            put_q4(f'{i}.wout', [part(a + 'out_proj.weight')], src.shape(a + 'out_proj.weight')[1])
         put_q4(f'{i}.wgu', [part(p + 'mlp.gate_proj.weight'), part(p + 'mlp.up_proj.weight')], cfg['hidden_size'])
-        put_q4(f'{i}.wdown', [part(p + 'mlp.down_proj.weight')], cfg['hidden_size'])
+        put_q4(f'{i}.wdown', [part(p + 'mlp.down_proj.weight')], src.shape(p + 'mlp.down_proj.weight')[1])
         progress(f'layer {i + 1}/{n_layers} ({kind}), {offset / 2 ** 20:.0f} MiB', (i + 1) / n_layers * 0.9)
     o.close()
     meta = dict(config=cfg, size=offset, tensors=index)

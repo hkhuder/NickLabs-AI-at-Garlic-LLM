@@ -171,6 +171,17 @@ class GGUFSource:
             kv = g('attention.head_count_kv')
             if isinstance(kv, (list, tuple)):
                 rec = [not int(x) for x in kv]
+            elif any(n.startswith('blk.') and n.endswith('.ssm_out.weight') for n in self.tensors):
+                # scalar head_count_kv and no recurrent_layers: derive layer types from the block tensor names
+                rec = []
+                for i in range(int(g('block_count'))):
+                    p = f'blk.{i}.'
+                    if p + 'ssm_out.weight' in self.tensors:
+                        rec.append(True)
+                    elif p + 'attn_q.weight' in self.tensors:
+                        rec.append(False)
+                    else:
+                        raise ValueError(f'cannot determine the layer type of block {i}: the GGUF has neither qwen35.attention.recurrent_layers nor ssm/attention tensors')
             else:
                 raise ValueError("cannot determine the layer types: the GGUF has no qwen35.attention.recurrent_layers")
         kv = g('attention.head_count_kv')
