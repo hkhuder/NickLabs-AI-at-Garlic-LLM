@@ -89,9 +89,32 @@ class HFSource:
                     if name in self.wmap:
                         raise ValueError(f'duplicate tensor {name}')
                     self.wmap[name] = path.name
+        qc = cfg.get('quantization_config') or self.cfg.get('quantization_config')
+        if isinstance(qc, dict):
+            mode = qc.get('mode') or qc.get('quant_method') or ('nvfp4' if 'config_groups' in qc else 'quantized')
+            raise ValueError(f'{self.dir.name}: the safetensors are pre-quantized ({mode}); '
+                             'use an unquantized BF16 checkpoint or a GGUF quant')
+        if any(n.endswith(('.scales', '.biases', '.weight_scale', '.weight_packed', '.weight_global_scale')) or 'weight_packed' in n for n in self.wmap):
+            raise ValueError(f'{self.dir.name}: the safetensors are pre-quantized (scales/biases/packed tensors); '
+                             'use an unquantized BF16 checkpoint or a GGUF quant')
+        self._prefix = self._detect_prefix()
+
+    def _detect_prefix(self):
+        """Some fine-tunes store the text model under 'language_model.model.' instead of 'model.language_model.'."""
+        if PREFIX + 'embed_tokens.weight' in self.wmap:
+            return ''
+        alt = 'language_model.model.'
+        if alt + 'embed_tokens.weight' in self.wmap:
+            return alt
+        raise KeyError(PREFIX + 'embed_tokens.weight')
+
+    def _key(self, name):
+        if name.startswith(PREFIX):
+            return self._prefix + name[len(PREFIX):]
+        return name
 
     def _file(self, name):
-        f = self.wmap[name]
+        f = self.wmap[self._key(name)]
         if pathlib.Path(f).name != f or not f.endswith('.safetensors'):
             raise ValueError('invalid safetensors shard filename')
         if f not in self.files:
@@ -99,10 +122,10 @@ class HFSource:
         return self.files[f]
 
     def shape(self, name):
-        return self._file(name).shape(name)
+        return self._file(name).shape(self._key(name))
 
     def get(self, name, r0=None, r1=None):
-        return self._file(name).get(name, r0, r1)
+        return self._file(name).get(self._key(name), r0, r1)
 
     def label(self):
         return self.dir.name
@@ -131,15 +154,28 @@ class GGUFSource:
             from .dense_source import gguf_config
             self.cfg = gguf_config(self, arch)
             return
+        if arch == 'dory2':
+            raise ValueError('Dory2 models are not supported by the hub converter: convert them with the desktop convert_dory.py tool')
         if arch != 'qwen35':
             raise ValueError(f'unsupported decoder architecture {arch!r}')
         g = lambda k: meta['qwen35.' + k]  # noqa: E731
         emb = self.tensors['token_embd.weight']
         head_dim = int(g('attention.key_length'))
-        rec = [bool(x) for x in g('attention.recurrent_layers')]
+        if 'qwen35.attention.recurrent_layers' in meta:
+            rec = [bool(x) for x in g('attention.recurrent_layers')]
+        else:
+            # Some GGUF exports omit recurrent_layers; the per-layer KV head count tells the same story
+            # (0 KV heads -> linear attention layer, >0 -> full attention layer).
+            kv = g('attention.head_count_kv')
+            if isinstance(kv, (list, tuple)):
+                rec = [not int(x) for x in kv]
+            else:
+                raise ValueError("cannot determine the layer types: the GGUF has no qwen35.attention.recurrent_layers")
+        kv = g('attention.head_count_kv')
+        kv_heads = max(int(x) for x in kv) if isinstance(kv, (list, tuple)) else int(kv)
         self.cfg = {
             'hidden_size': int(g('embedding_length')), 'intermediate_size': int(g('feed_forward_length')), 'num_hidden_layers': int(g('block_count')),
-            'num_attention_heads': int(g('attention.head_count')), 'num_key_value_heads': int(g('attention.head_count_kv')), 'head_dim': head_dim,
+            'num_attention_heads': int(g('attention.head_count')), 'num_key_value_heads': kv_heads, 'head_dim': head_dim,
             'vocab_size': int(emb.shape[1]), 'rms_norm_eps': float(g('attention.layer_norm_rms_epsilon')),
             'rope_parameters': {'rope_theta': float(g('rope.freq_base')), 'partial_rotary_factor': int(g('rope.dimension_count')) / head_dim},
             'linear_conv_kernel_dim': int(g('ssm.conv_kernel')), 'linear_key_head_dim': int(g('ssm.state_size')), 'linear_num_key_heads': int(g('ssm.group_count')),

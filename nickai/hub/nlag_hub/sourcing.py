@@ -177,7 +177,7 @@ def parse_ollama_ref(ref):
     ref = ref.strip()
     name, _, tag = ref.partition(':')
     tag = tag or 'latest'
-    if not re.fullmatch(r'[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?', name) or not re.fullmatch(r'[A-Za-z0-9._-]+', tag):
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?', name) or not re.fullmatch(r'[A-Za-z0-9._-]+', tag):
         raise SourceError(f'bad model reference {ref!r}')
     return (name if '/' in name else 'library/' + name), tag
 
@@ -192,6 +192,8 @@ def pull_ollama(ref, cache_dir, progress=None, cancelled=lambda: False, log=lamb
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise SourceError(f'cannot read the Ollama manifest for {ref}: {exc}')
     layer = next((l for l in m.get('layers', []) if str(l.get('mediaType', '')).endswith('image.model')), None)
+    if not layer and any(str(l.get('mediaType', '')).endswith('image.tensor') for l in m.get('layers', [])):
+        raise SourceError(f'{ref}: this Ollama model is stored as per-tensor blobs (image.tensor), not a single GGUF; the hub can import GGUF or safetensors models only')
     if not layer or not re.fullmatch(r'sha256:[0-9a-f]{64}', str(layer.get('digest', ''))):
         raise SourceError(f'{ref}: the manifest has no model layer')
     digest, size = layer['digest'], int(layer['size'])
@@ -214,11 +216,26 @@ def pull_hf(repo, dest_dir, progress=None, cancelled=lambda: False, log=lambda m
         raise SourceError(f'HuggingFace: {exc}')
     files = {s['rfilename']: s for s in info.get('siblings', []) if isinstance(s, dict) and isinstance(s.get('rfilename'), str)}
     want = [f for f in files if f in ('config.json', 'model.safetensors.index.json', 'tokenizer.json', 'tokenizer_config.json', 'generation_config.json', 'LICENSE') or re.fullmatch(r'model[\w.-]*\.safetensors', f)]
-    if 'config.json' not in want or not any(f.endswith('.safetensors') for f in want):
-        raise SourceError(f'{repo} has no safetensors weights')
+    d = pathlib.Path(dest_dir)
+    if not any(f.endswith('.safetensors') for f in want):
+        ggufs = [f for f in files if f.lower().endswith('.gguf') and 'mmproj' not in f.lower() and f not in ('config.json',)]
+        if not ggufs:
+            raise SourceError(f'{repo} has no safetensors or GGUF weights')
+        def rank(f):
+            u = f.upper()
+            for i, tag in enumerate(('Q4_K_M', 'Q8_0', 'Q6_K', 'Q5_K_M', 'BF16', 'F16', 'Q4_K_S')):
+                if tag in u:
+                    return i
+            return 99
+        pick = sorted(ggufs, key=lambda f: (rank(f), int(files[f].get('size') or 0)))[0]
+        size = int(files[pick].get('size') or 0) or None
+        log(f'{repo}: GGUF model {pick}')
+        dest = download(f'{HF}/{repo}/resolve/{revision}/{pick}', d / pick, size, None, progress, cancelled)
+        return dest
+    if 'config.json' not in want:
+        raise SourceError(f'{repo} has no config.json')
     total = sum(int(files[f].get('size') or 0) for f in want)
     done = [0]
-    d = pathlib.Path(dest_dir)
     for f in sorted(want):
         size = int(files[f].get('size') or 0) or None
         base = done[0]
