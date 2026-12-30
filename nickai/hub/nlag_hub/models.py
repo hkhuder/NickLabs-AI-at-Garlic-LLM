@@ -181,7 +181,10 @@ def build_from_source(src, model_id, origin, note, cancelled, size_hint='', *, c
     elif is_dense:
         est = dense.check_fit(cfg, pipeline=True, kv_precision=kv_precision)
     else:
-        if 'layer_types' not in cfg:
+        if arch == 'dory2':
+            raise ValueError('Dory2 models are not supported by the hub converter: convert them with the desktop convert_dory.py tool')
+        lt = cfg.get('layer_types')
+        if not lt or any(t not in ('linear_attention', 'full_attention') for t in lt):
             raise ValueError(f'unsupported decoder architecture {arch!r}')
         est = qwen35.estimate_bytes(cfg)
         if est > qwen35.GPU_WEIGHT_BUDGET:
@@ -237,7 +240,10 @@ def import_job(spec, name=None, push_to=(), consoles=None, *, context=None, kv_p
             src, origin, hint = sources.GGUFSource(blob), f'Ollama registry: {ref}', ref
         elif kind == 'hf':
             d = sourcing.pull_hf(ref, CACHE() / 'hf' / sourcing.slug(ref), prog, cancelled, lambda s: note(s))
-            src, origin, hint = sources.HFSource(d), f'HuggingFace: {ref}', ref
+            src = sources.open_source(d)
+            if isinstance(src, sources.GGUFSource):
+                src.kind = 'hf-gguf'
+            origin, hint = f'HuggingFace: {ref}', ref
         else:
             p = _safe_import_path(ref)
             src, origin, hint = sources.open_source(p), f'file: {p.name}', p.name
