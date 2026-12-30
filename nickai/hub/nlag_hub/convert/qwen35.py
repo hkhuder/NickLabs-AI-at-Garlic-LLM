@@ -18,7 +18,7 @@ import numpy as np
 from .q4 import interleave_q4, quantize_q4
 from .sources import PREFIX
 
-CHUNK_ROWS = 16384
+CHUNK_ROWS = 2048
 MAX_SEQ = 8192                       # what the shipped Qwen3.5 model.idx files declare (the engine clamps contexts to its own ceiling)
 NAME_BY_HIDDEN = {1024: '0.8b', 2048: '2b', 2560: '4b', 4096: '9b', 5120: '27b'}
 GPU_WEIGHT_BUDGET = 4_600_000_000    # bytes of weights a console can hold (GPU arena minus KV cache / scratch); measured: the 4B (2.37 GB) loads, the shipped 9B is 4.86 GB split Q4/Q3
@@ -99,26 +99,56 @@ def convert(src, out_dir, name='qwen3.5-garlic', progress=print, cancelled=lambd
     def put_f32(key, a):
         put(key, np.ascontiguousarray(a, dtype=np.float32).tobytes(), n=int(np.size(a)))
 
-    def put_q4(key, mat, rows=None, cols=None):
-        if callable(mat):
-            chunk = mat
-        else:
-            m = np.ascontiguousarray(mat, dtype=np.float32)
-            rows, cols = m.shape
-            chunk = lambda a, b: m[a:b]  # noqa: E731
+    def part(name):
+        n, _ = src.shape(name)
+        return n, (lambda a, b, n=name: get(n, a, b))
+
+    def put_q4(key, parts, cols):
+        """Stream a q4 tensor to the file: parts are (rows, getter(r0, r1)) row sources; scales come after the packed bytes."""
+        nonlocal offset
+        rows = sum(n for n, _ in parts)
         if cols % 32:
             raise ValueError(f'{key}: {cols} columns is not a multiple of 32')
-        packed, scales = [], []
+        pad = (-offset) % 256
+        if pad:
+            o.write(bytes(pad))
+            offset += pad
+        start = offset
+        scales_blobs = []
         for r in range(0, rows, CHUNK_ROWS):
-            p, d = quantize_q4(np.ascontiguousarray(chunk(r, min(r + CHUNK_ROWS, rows)), dtype=np.float32))
-            packed.append(p.tobytes())
-            scales.append(d.tobytes())
-        pk = b''.join(packed)
-        put(key, pk + b''.join(scales), rows=rows, cols=cols, scales=len(pk), fmt='q4')
+            r1 = min(r + CHUNK_ROWS, rows)
+            blocks, base = [], 0
+            for n, g in parts:
+                a0, a1 = max(r, base), min(r1, base + n)
+                if a0 < a1:
+                    blocks.append(np.asarray(g(a0 - base, a1 - base), dtype=np.float32))
+                base += n
+            chunk = blocks[0] if len(blocks) == 1 else np.concatenate(blocks, axis=0)
+            pk, d16 = quantize_q4(np.ascontiguousarray(chunk, dtype=np.float32))
+            o.write(pk.tobytes())
+            offset += pk.nbytes
+            scales_blobs.append(d16.tobytes())
+        scales_start = offset - start
+        for sb in scales_blobs:
+            o.write(sb)
+            offset += len(sb)
+        index[key] = dict(offset=start, size=offset - start, rows=rows, cols=cols, scales=scales_start, fmt='q4')
+
+    def q_proj_part(name, which):
+        n = nh * hd
+
+        def g(r0, r1):
+            segs = []
+            for h in range(r0 // hd, (r1 - 1) // hd + 1):
+                lo, hi = max(r0, h * hd) - h * hd, min(r1, (h + 1) * hd) - h * hd
+                s0 = h * 2 * hd + which * hd + lo
+                segs.append(get(name, s0, s0 + hi - lo))
+            return np.concatenate(segs, axis=0) if len(segs) > 1 else segs[0]
+        return n, g
 
     E = PREFIX + 'embed_tokens.weight'
     er, ec = src.shape(E)
-    put_q4('embed', lambda a, b: get(E, a, b), rows=er, cols=ec)
+    put_q4('embed', [part(E)], ec)
     put_f32('final_norm', 1.0 + get(PREFIX + 'norm.weight'))
     nh, hd = cfg['num_attention_heads'], cfg['head_dim']
     n_layers = len(cfg['layer_types'])
@@ -132,45 +162,77 @@ def convert(src, out_dir, name='qwen3.5-garlic', progress=print, cancelled=lambd
             a = p + 'self_attn.'
             put_f32(f'{i}.q_norm', 1.0 + get(a + 'q_norm.weight'))
             put_f32(f'{i}.k_norm', 1.0 + get(a + 'k_norm.weight'))
-            qg = get(a + 'q_proj.weight').reshape(nh, 2, hd, -1)             # per head: [query | gate]
-            q, gate = qg[:, 0].reshape(nh * hd, -1), qg[:, 1].reshape(nh * hd, -1)
-            put_q4(f'{i}.wqkv', np.concatenate([q, get(a + 'k_proj.weight'), get(a + 'v_proj.weight'), gate]))
-            put_q4(f'{i}.wo', get(a + 'o_proj.weight'))
+            put_q4(f'{i}.wqkv', [q_proj_part(a + 'q_proj.weight', 0), part(a + 'k_proj.weight'), part(a + 'v_proj.weight'),
+                                 q_proj_part(a + 'q_proj.weight', 1)], cfg['hidden_size'])
+            put_q4(f'{i}.wo', [part(a + 'o_proj.weight')], cfg['hidden_size'])
         else:
             a = p + 'linear_attn.'
-            put_q4(f'{i}.w_in', np.concatenate([get(a + 'in_proj_qkv.weight'), get(a + 'in_proj_z.weight'), get(a + 'in_proj_b.weight'), get(a + 'in_proj_a.weight')]))
+            put_q4(f'{i}.w_in', [part(a + n) for n in ('in_proj_qkv.weight', 'in_proj_z.weight', 'in_proj_b.weight', 'in_proj_a.weight')],
+                   cfg['hidden_size'])
             put_f32(f'{i}.conv', get(a + 'conv1d.weight').reshape(-1, cfg['linear_conv_kernel_dim']))
             put_f32(f'{i}.A', -np.exp(get(a + 'A_log')))
             put_f32(f'{i}.dt_bias', get(a + 'dt_bias'))
             put_f32(f'{i}.gnorm', get(a + 'norm.weight'))
-            put_q4(f'{i}.wout', get(a + 'out_proj.weight'))
-        put_q4(f'{i}.wgu', np.concatenate([get(p + 'mlp.gate_proj.weight'), get(p + 'mlp.up_proj.weight')]))
-        put_q4(f'{i}.wdown', get(p + 'mlp.down_proj.weight'))
+            put_q4(f'{i}.wout', [part(a + 'out_proj.weight')], cfg['hidden_size'])
+        put_q4(f'{i}.wgu', [part(p + 'mlp.gate_proj.weight'), part(p + 'mlp.up_proj.weight')], cfg['hidden_size'])
+        put_q4(f'{i}.wdown', [part(p + 'mlp.down_proj.weight')], cfg['hidden_size'])
         progress(f'layer {i + 1}/{n_layers} ({kind}), {offset / 2 ** 20:.0f} MiB', (i + 1) / n_layers * 0.9)
     o.close()
     meta = dict(config=cfg, size=offset, tensors=index)
     (out / f'{name}-q4.json').write_text(json.dumps(meta, indent=1))
 
-    # relayout q4 -> q4i (pc/relayout_q4i.py: same tensors/offsets/sizes, interleaved tiles of 64 rows)
+    # relayout q4 -> q4i (pc/relayout_q4i.py: same tensors/offsets/sizes, interleaved tiles of 64 rows), streamed in tiles
     src_f = open(out / f'{name}-q4.bin', 'rb')
     dst = open(out / f'{name}-q4i.bin', 'wb')
     pos = 0
+
+    def pad_to(target):
+        nonlocal pos
+        if target > pos:
+            dst.write(bytes(target - pos))
+            pos = target
+
+    def copy_range(a, b):
+        nonlocal pos
+        src_f.seek(a)
+        left = b - a
+        while left:
+            buf = src_f.read(min(1 << 20, left))
+            if not buf:
+                raise ValueError('short read during relayout')
+            dst.write(buf)
+            pos += len(buf)
+            left -= len(buf)
+
     for key, t in sorted(meta['tensors'].items(), key=lambda kv: kv[1]['offset']):
-        if t['offset'] > pos:
-            dst.write(bytes(t['offset'] - pos))
-        src_f.seek(t['offset'])
-        data = src_f.read(t['size'])
+        pad_to(t['offset'])
         if t.get('fmt') == 'q4':
             rows, cols = t['rows'], t['cols']
             if rows % 64:
                 raise ValueError(f'{key}: {rows} rows is not a multiple of 64 (the q4i layout works in tiles of 64 rows): this model shape is not supported by the engine')
-            packed = np.frombuffer(data[:t['scales']], np.uint8).reshape(rows, cols // 2)
-            d16 = np.frombuffer(data[t['scales']:], np.float16).reshape(rows, cols // 32)
-            nib, sc = interleave_q4(packed, d16)
-            data = nib + sc
+            nb = cols // 32
+            row_bytes = cols // 2
+            base_p = t['offset']
+            base_s = t['offset'] + t['scales']
+            for tile in range(rows // 64):
+                src_f.seek(base_p + tile * 64 * row_bytes)
+                raw_p = src_f.read(64 * row_bytes)
+                packed = np.frombuffer(raw_p, np.uint8).reshape(64, nb, 16)
+                buf = np.ascontiguousarray(packed.transpose(1, 0, 2)).tobytes()
+                dst.write(buf)
+                pos += len(buf)
+                src_f.seek(base_s + tile * 64 * nb * 2)
+                raw_s = src_f.read(64 * nb * 2)
+                d16 = np.frombuffer(raw_s, np.float16).reshape(64, nb)
+                buf = np.ascontiguousarray(d16.transpose(1, 0)).tobytes()
+                dst.write(buf)
+                pos += len(buf)
             t['fmt'] = 'q4i'
-        dst.write(data)
-        pos = t['offset'] + t['size']
+            if pos != t['offset'] + t['size']:
+                raise ValueError(f'{key}: relayout size mismatch ({pos - t["offset"]} vs {t["size"]})')
+        else:
+            copy_range(t['offset'], t['offset'] + t['size'])
+    pad_to(meta['size'])
     dst.close()
     src_f.close()
     (out / f'{name}-q4i.json').write_text(json.dumps(meta, indent=1))
