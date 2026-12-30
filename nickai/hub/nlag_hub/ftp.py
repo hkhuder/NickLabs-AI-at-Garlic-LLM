@@ -95,7 +95,8 @@ def upload(f, local, remote, progress=None, cancelled=lambda: False, force=False
             sent[0] += len(chunk)
             if progress:
                 progress(sent[0], size)
-        f.storbinary('STOR ' + remote, fh, BLOCK, callback=cb, rest=start if start else None)
+        cmd = ('APPE ' if start else 'STOR ') + remote
+        f.storbinary(cmd, fh, BLOCK, callback=cb)
     got = remote_size(f, remote)
     if got != size:
         raise IOError(f'{remote}: size after upload is {got}, expected {size}')
