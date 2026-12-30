@@ -89,6 +89,8 @@ class HFSource:
                     if name in self.wmap:
                         raise ValueError(f'duplicate tensor {name}')
                     self.wmap[name] = path.name
+        if (cfg.get('model_type') or self.cfg.get('model_type')) == 'dory2':
+            raise ValueError('Dory2 models are not supported by the hub converter: convert them with the desktop convert_dory.py tool')
         qc = cfg.get('quantization_config') or self.cfg.get('quantization_config')
         if isinstance(qc, dict):
             mode = qc.get('mode') or qc.get('quant_method') or ('nvfp4' if 'config_groups' in qc else 'quantized')
@@ -102,7 +104,7 @@ class HFSource:
     def _detect_prefix(self):
         """Some fine-tunes store the text model under 'language_model.model.' instead of 'model.language_model.'."""
         if PREFIX + 'embed_tokens.weight' in self.wmap:
-            return ''
+            return PREFIX
         alt = 'language_model.model.'
         if alt + 'embed_tokens.weight' in self.wmap:
             return alt
