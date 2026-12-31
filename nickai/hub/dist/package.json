@@ -4,6 +4,6 @@
   "version": "00.19",
   "pkg": "IV0000-NLNA00001_00-NICKLABSNATIVE01.pkg",
   "size": 17891328,
-  "sha256": "fca462ca20fa189f3a723be99939d5f6fed720043b9788e61069f018690e0ce5",
-  "eboot_sha256": "3479dbbdce50da2181fa36e95d48cb500c48e3be1944530cce13b6e7d81422e6"
+  "sha256": "a13f450e1236e7fc28798a091f03af1d4593d1c56de291a659838497c990bcb2",
+  "eboot_sha256": "154fefbfc6eff2ef578bfb5ee211c0fd84209163fef32ec01d8573b632c4ecb5"
 }
