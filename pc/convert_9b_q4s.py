@@ -59,7 +59,7 @@ if FOLDER:   # another model: one folder for the console's models folder
 else:        # the built-in model: the weights in models/, their indexes in the app's assets
     OUT, META_OUT, IDX_OUT, MTP_OUT = (ROOT / "models" / f"{NAME}.bin", ROOT / "models" / f"{NAME}.json",
                                        ROOT / "chat" / "assets_9b", ROOT / "models" / f"{MTP_NAME}.bin")
-FMT = {"q4": 2, "q8": 1, "q4i": 3, "q4row": 4, "q3i": 5, "q4s": 6, "ids": 7, "q3s": 8, "q2s": 9}
+FMT = {"q4": 2, "q8": 1, "q4i": 3, "q4row": 4, "q3i": 5, "q4s": 6, "ids": 7, "q3s": 8, "q2s": 21}
 _meta, _source = None, None
 
 
