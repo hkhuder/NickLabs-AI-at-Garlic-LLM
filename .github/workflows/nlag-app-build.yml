@@ -83,6 +83,7 @@ jobs:
           export CFLAGS="-O2 -fPIC -march=btver2 -target x86_64-freebsd-none -nostdinc -isystem $SDK/include -idirafter $CLANG_INC -D__ORBIS__ -D_BSD_SOURCE -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L"
           perl Configure BSD-x86_64 no-shared no-asm no-tests no-apps no-docs \
             no-legacy no-comp no-zlib no-zstd no-brotli no-threads no-dso no-sock \
+            no-engine no-ktls \
             --prefix="$PREFIX"
           make -j"$(nproc)" build_libs
           mkdir -p "$PREFIX/include"
