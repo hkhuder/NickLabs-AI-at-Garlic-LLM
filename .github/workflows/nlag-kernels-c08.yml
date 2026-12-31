@@ -1,0 +1,73 @@
+name: Build NickLabs C08 Kernel Bins (N-block)
+
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: 'Rebuild and commit kernel binaries (kernels_nb8)'
+        required: false
+        default: 'false'
+
+jobs:
+  build-kernels-c08:
+    name: Build C08 N-block kernel binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Install zig toolchain 0.13.0
+        run: |
+          ZIG_VERSION="0.13.0"
+          wget -q https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz
+          tar -xf zig-linux-x86_64-${ZIG_VERSION}.tar.xz
+          mkdir -p "$HOME/toolchain/zig"
+          cp zig-linux-x86_64-${ZIG_VERSION}/zig "$HOME/toolchain/zig/zig.exe"
+          export GARLIC_TOOLCHAIN="$HOME/toolchain"
+          echo "GARLIC_TOOLCHAIN=$GARLIC_TOOLCHAIN" >> $GITHUB_ENV
+          "$HOME/toolchain/zig/zig.exe" version
+
+      - name: Copy C08 engine shaders (TQ_NBLK support)
+        run: |
+          cp nickai/app/engine/shaders/* shaders/
+
+      - name: Build kernels_nb8.bin (TQ_NBLK=8, MTP off)
+        working-directory: ./pc
+        run: |
+          python - <<'PY'
+          import tempfile
+          from pathlib import Path
+          import export_chat
+          td = Path(tempfile.mkdtemp())
+          # C08 N-block kernels: chat.cl + verify.h + swar8.h (no spec.h => MTP off)
+          shader = Path("../shaders/chat_lab_nb.cl")
+          shader.write_text('#include "chat.cl"\n#include "verify.h"\n#include "swar8.h"\n')
+          export_chat.OUT = td
+          export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=8"]
+          export_chat.export_kernels("chat_lab_nb")
+          Path("chat/assets_9b/kernels_nb8.bin").write_bytes((td / "kernels.bin").read_bytes())
+          print(f"-> chat/assets_9b/kernels_nb8.bin")
+          PY
+
+      - name: Show hash
+        run: |
+          sha256sum chat/assets_9b/kernels_nb8.bin
+
+      - name: Commit rebuilt kernel binary
+        if: github.event.inputs.rebuild == 'true'
+        run: |
+          cp chat/assets_9b/kernels_nb8.bin nickai/hub/kernels_nb8.bin
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add nickai/hub/kernels_nb8.bin chat/assets_9b/kernels_nb8.bin
+          git commit -m "Rebuilt C08 kernel binaries (kernels_nb8)" || echo "nothing to commit"
+          git push
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nlag-kernels-c08
+          path: |
+            chat/assets_9b/kernels_nb8.bin
