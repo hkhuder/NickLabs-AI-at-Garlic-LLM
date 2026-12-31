@@ -42,8 +42,28 @@ Pin an agent to a console with `qwen3.5-4b-garlic@ps4-1`. Watch it live on the *
 ## What is (and is not) per agent
 
 * The hub gives each agent its own turns and its own console affinity. Conversation **history** is whatever the client sends with each request (the usual stateless chat APIs).
-* A console's prompt cache holds the **last** conversation only. When two agents alternate on one console, each turn re-reads that agent's prompt, so keep prompts short or give heavy agents their own console.
+* A console's prompt cache holds the **last** conversation only. When two agents alternate on one console, each turn re-reads what differs. With Dory the app also keeps its state at the end of the **system** turn, so agents with the same system turn share that part: see [Several agents, one project](#several-agents-one-project-on-one-console). Otherwise keep prompts short or give heavy agents their own console.
 * Settings → *Agent routing*: `sticky` (default) or `spread` (always the least busy console).
+
+## Several agents, one project, on one console
+
+Measured with Dory 2.0 4B on one base PS4 on 2026-12-29: four roles each write one small C++ header for the same project, and a test program decides whether it is right. Each number is **one run** with four tasks, so only large differences mean something.
+
+| Way of working | Solved | Solved per minute |
+|---|---:|---:|
+| one agent, one long conversation | 3 of 4 | 0.95 |
+| a session for each agent, each with its own copy of the project text | 4 of 4 | 0.68 |
+| all roles in one conversation | 3 of 4 | 1.62 |
+| the same system turn for all agents, taking turns | 4 of 4 | 2.09 |
+| the same system turn, and each task is finished before the next starts | 4 of 4 | **2.31** |
+
+What follows from it:
+
+* **Put everything the agents share into the system turn, word for word the same**, and the task into the user turn. The app then reads the shared part once. In the second row it had to read all 15,699 prompt tokens; in the last row 1,830 of 10,135.
+* **Do not send several requests to one console at once** to gain time. It writes for one agent at a time. Two, three and four requests at once were slower (1.60, 1.09 and 1.30 solved per minute) than taking turns.
+* **Finish a task with its repairs before starting the next.**
+* **Start a new session instead of letting one grow.** Four repairs took 116 s from a new session that held the shared text, the task, the last code and its error, and 219 s in the long conversation. All four were solved both ways. When the connection was cut in the middle of an answer, a new session from the same package finished all four tasks.
+* **Always set `max_tokens`.** Without a limit an answer once ran on to 9,000 tokens, which is almost five minutes. We use 4,500 for a file.
 
 ## Cluster admission
 
