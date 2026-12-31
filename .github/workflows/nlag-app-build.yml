@@ -78,7 +78,7 @@ jobs:
           export CC=clang
           export AR="$(command -v llvm-ar-18 || command -v llvm-ar || command -v ar)"
           export RANLIB="$(command -v llvm-ranlib-18 || command -v llvm-ranlib || command -v ranlib)"
-          export CFLAGS="-O2 -fPIC -march=btver2 -target x86_64-freebsd-none -nostdinc -isystem $SDK/include -idirafter $CLANG_INC -D__ORBIS__ -D_GNU_SOURCE -D_BSD_SOURCE -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L"
+          export CFLAGS="-O2 -fPIC -march=btver2 -target x86_64-freebsd-none -nostdinc -isystem $SDK/include -idirafter $CLANG_INC -D__ORBIS__ -D_BSD_SOURCE -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L"
           perl Configure BSD-x86_64 no-shared no-asm no-tests no-apps no-docs \
             no-legacy no-comp no-zlib no-zstd no-brotli no-threads no-dso no-sock \
             --prefix="$PREFIX"
