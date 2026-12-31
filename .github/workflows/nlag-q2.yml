@@ -3,32 +3,28 @@ name: Build q2 kernel (2-bit)
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build_q2:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.10'
-
-      - name: Setup Zig
+      - name: Install zig toolchain 0.13.0
         run: |
           ZIG_VERSION="0.13.0"
           wget -q https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz
           tar -xf zig-linux-x86_64-${ZIG_VERSION}.tar.xz
           mkdir -p "$HOME/toolchain/zig"
-          cp zig-linux-x86_64-${ZIG_VERSION}/zig ${HOME}/toolchain/zig/zig.exe
+          cp zig-linux-x86_64-${ZIG_VERSION}/zig "$HOME/toolchain/zig/zig.exe"
           export GARLIC_TOOLCHAIN="$HOME/toolchain"
           echo "GARLIC_TOOLCHAIN=$GARLIC_TOOLCHAIN" >> $GITHUB_ENV
           "$HOME/toolchain/zig/zig.exe" version
+
+      - name: Copy engine shaders (TQ_NBLK support)
         run: |
-          sudo apt update
-          sudo apt install -y python3-pip
-          pip3 install -r requirements.txt
+          cp nickai/app/engine/shaders/* shaders/
 
       - name: Build kernels_nb2.bin (TQ_NBLK=2)
         working-directory: ./pc
@@ -47,6 +43,7 @@ jobs:
           out.write_bytes((td / "kernels.bin").read_bytes())
           print("->", out)
           PY
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
