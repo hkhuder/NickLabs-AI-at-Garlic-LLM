@@ -18,7 +18,7 @@ jobs:
       - name: Setup Zig
         run: |
           wget -q https://ziglang.org/download/stable.zip
-          unzip -q stabled.zip
+          unzip -q stable.zip
           sudo cp zig/stable/zig ${HOME}/toolchain/zig/zig
           echo "${HOME}/toolchain/zig" >> $GITHUB_ENV
 
@@ -46,7 +46,7 @@ jobs:
           print("->", out)
           PY
       - name: Upload artifact
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: nlag-q2-kernel
           path: chat/assets_9b/kernels_nb2.bin
