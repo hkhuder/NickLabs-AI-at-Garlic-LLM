@@ -113,7 +113,7 @@ struct Bundle {
             {"kernels_nb3.bin", "80e75a29032fea1cc9b2f61dabfee7fff5c41e2414d9a9b1afddd90e9ab5acb2"},
             {"kernels_123.bin", "9bd09592b5c8b708f1eb0e74cb5db655319dcf06faffb1aaf76c0f7d5d6ba82a"},   // Garlic LLM 1.23 for the 9B, up to 32K
             {"kernels_nb4.bin", "91acb1d1fcab58f419f1dfbe1c6b182bd843b132ddd9969bf4c9923b7a83af1b"},   // 32K (MTP off)
-            {"kernels_nb8.bin", "00bb3628395501675983e586c5cb2ffea4d4010b0c6ec8c0f71c909fe69fce62"},   // up to 64K (MTP off)
+            {"kernels_nb8.bin", "ef2bba615349ff4cb55be4e49ff8eb6a7ce8274539793f053aea01a38314295e"},   // up to 64K (MTP off)
         };
         if (tiled_gqa) return "this model uses the bundled tiled GQA kernels";
         const char* want = nullptr;
