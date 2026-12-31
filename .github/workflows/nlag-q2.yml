@@ -17,20 +17,22 @@ jobs:
 
       - name: Setup Zig
         run: |
-          wget -q https://ziglang.org/download/stable.zip
-          unzip -q stable.zip
-          sudo cp zig/stable/zig ${HOME}/toolchain/zig/zig
-          echo "${HOME}/toolchain/zig" >> $GITHUB_ENV
-
-      - name: Install dependencies
+          ZIG_VERSION="0.13.0"
+          wget -q https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz
+          tar -xf zig-linux-x86_64-${ZIG_VERSION}.tar.xz
+          mkdir -p "$HOME/toolchain/zig"
+          cp zig-linux-x86_64-${ZIG_VERSION}/zig ${HOME}/toolchain/zig/zig.exe
+          export GARLIC_TOOLCHAIN="$HOME/toolchain"
+          echo "GARLIC_TOOLCHAIN=$GARLIC_TOOLCHAIN" >> $GITHUB_ENV
+          "$HOME/toolchain/zig/zig.exe" version
         run: |
           sudo apt update
           sudo apt install -y python3-pip
           pip3 install -r requirements.txt
 
-      - name: Build q2 kernel (TQ_NBLK=2)
+      - name: Build kernels_nb2.bin (TQ_NBLK=2)
+        working-directory: ./pc
         run: |
-          mkdir -p temp
           python3 <<'PY'
           import os, sys, tempfile
           from pathlib import Path
@@ -38,7 +40,7 @@ jobs:
           import export_chat
           td = Path(tempfile.mkdtemp())
           export_chat.OUT = td
-          export_chat.CLANG = export_chat.CLANG + ['-DTQ_NBLK=2']
+          export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=2"]
           export_chat.export_kernels("chat_lab")
           out = Path(os.environ["GITHUB_WORKSPACE"]) / "chat/assets_9b/kernels_nb2.bin"
           out.parent.mkdir(parents=True, exist_ok=True)
