@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       rebuild:
-        description: 'Rebuild and commit kernel binaries (kernels_nb8)'
+        description: 'Rebuild and commit kernel binaries (kernels_nb8/nb16)'
         required: false
         default: 'false'
 
@@ -53,23 +53,33 @@ jobs:
           print("->", out)
           PY
 
-      - name: Show hash
+      - name: Build kernels_nb16.bin (TQ_NBLK=16)
+        working-directory: ./pc
         run: |
-          sha256sum chat/assets_9b/kernels_nb8.bin
+          python - <<'PY'
+          import os
+          import tempfile
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, os.getcwd())
+          import export_chat
+          td = Path(tempfile.mkdtemp())
+          export_chat.OUT = td
+          export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=16"]
+          export_chat.export_kernels("chat_lab")
+          out = Path(os.environ["GITHUB_WORKSPACE"]) / "chat/assets_9b/kernels_nb16.bin"
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_bytes((td / "kernels.bin").read_bytes())
+          print("->", out)
+          PY
 
-      - name: Commit rebuilt kernel binary
-        if: github.event.inputs.rebuild == 'true'
+      - name: Show hashes
         run: |
-          cp chat/assets_9b/kernels_nb8.bin nickai/hub/kernels_nb8.bin
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add nickai/hub/kernels_nb8.bin chat/assets_9b/kernels_nb8.bin
-          git commit -m "Rebuilt C08 kernel binaries (kernels_nb8)" || echo "nothing to commit"
-          git push
+          sha256sum chat/assets_9b/kernels_nb8.bin chat/assets_9b/kernels_nb16.bin
 
-      - name: Upload kernel artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: nlag-kernels-c08
-          path: |
-            chat/assets_9b/kernels_nb8.bin
+          path: chat/assets_9b/kernels_nb16.bin
+          if-no-files-found: error
