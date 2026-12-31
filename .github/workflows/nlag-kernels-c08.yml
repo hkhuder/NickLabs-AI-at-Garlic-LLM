@@ -33,7 +33,7 @@ jobs:
         run: |
           cp nickai/app/engine/shaders/* shaders/
 
-      - name: Build kernels_nb8.bin (TQ_NBLK=8, MTP off)
+      - name: Build kernels_nb8.bin (TQ_NBLK=8)
         working-directory: ./pc
         run: |
           python - <<'PY'
@@ -41,14 +41,11 @@ jobs:
           from pathlib import Path
           import export_chat
           td = Path(tempfile.mkdtemp())
-          # C08 N-block kernels: chat.cl + verify.h + swar8.h (no spec.h => MTP off)
-          shader = Path("../shaders/chat_lab_nb.cl")
-          shader.write_text('#include "chat.cl"\n#include "verify.h"\n#include "swar8.h"\n')
           export_chat.OUT = td
           export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=8"]
-          export_chat.export_kernels("chat_lab_nb")
+          export_chat.export_kernels("chat_lab")
           Path("chat/assets_9b/kernels_nb8.bin").write_bytes((td / "kernels.bin").read_bytes())
-          print(f"-> chat/assets_9b/kernels_nb8.bin")
+          print("-> chat/assets_9b/kernels_nb8.bin")
           PY
 
       - name: Show hash
