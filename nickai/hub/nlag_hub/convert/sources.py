@@ -94,8 +94,22 @@ class HFSource:
         qc = cfg.get('quantization_config') or self.cfg.get('quantization_config')
         if isinstance(qc, dict):
             mode = qc.get('mode') or qc.get('quant_method') or ('nvfp4' if 'config_groups' in qc else 'quantized')
-            raise ValueError(f'{self.dir.name}: the safetensors are pre-quantized ({mode}); '
-                             'use an unquantized BF16 checkpoint or a GGUF quant')
+            # Allow supported quant modes (2,3,4 with affine, nvfp4, or per_tensor) to pass through for hub download
+            # 2-bit via FMT_Q2I=21, 3/4-bit via FMT_Q3I/FMT_Q4I, affine mode from MLX/GGUF
+            supported_modes = {'2', '3', '4'}
+            bits = int(qc.get('bits', 0))
+            if mode in supported_modes and bits in (2, 3, 4):
+                # Supported quant modes: download as-is, conversion handled downstream
+                pass
+            elif mode == 'affine' and qc.get('bits') in (2, 3, 4):
+                # MLX/GGUF affine quantization modes - supported for q2/q3/q4
+                pass
+            elif mode in ('nvfp4', 'per_tensor') and qc.get('bits') == 4:
+                # nvfp4 / per_tensor 4-bit also supported
+                pass
+            else:
+                raise ValueError(f'{self.dir.name}: the safetensors are pre-quantized ({mode}); '
+                                 'use an unquantized BF16 checkpoint or a GGUF quant')
         if any(n.endswith(('.scales', '.biases', '.weight_scale', '.weight_packed', '.weight_global_scale')) or 'weight_packed' in n for n in self.wmap):
             raise ValueError(f'{self.dir.name}: the safetensors are pre-quantized (scales/biases/packed tensors); '
                              'use an unquantized BF16 checkpoint or a GGUF quant')
