@@ -59,7 +59,7 @@ if FOLDER:   # another model: one folder for the console's models folder
 else:        # the built-in model: the weights in models/, their indexes in the app's assets
     OUT, META_OUT, IDX_OUT, MTP_OUT = (ROOT / "models" / f"{NAME}.bin", ROOT / "models" / f"{NAME}.json",
                                        ROOT / "chat" / "assets_9b", ROOT / "models" / f"{MTP_NAME}.bin")
-FMT = {"q4": 2, "q8": 1, "q4i": 3, "q4row": 4, "q3i": 5, "q4s": 6, "ids": 7, "q3s": 8}
+FMT = {"q4": 2, "q8": 1, "q4i": 3, "q4row": 4, "q3i": 5, "q4s": 6, "ids": 7, "q3s": 8, "q2s": 9}
 _meta, _source = None, None
 
 
@@ -215,6 +215,49 @@ def pad128(q, d):
         q = np.concatenate([q, np.full((p, q.shape[1]), 8, np.uint8)])          # (q - 8) * d = 0
         d = np.concatenate([d, np.full((p, d.shape[1]), 6.2e-5, np.float16)])
     return q, d
+
+
+def to_q2s(q, d):
+    """q [rows, cols] in 0..3, d [rows, nb] fp16 -> q2s words and scales (shaders/spec.h SWAR2_MVS).
+    2-bit layout: 6 bytes per row and block (3 uint per 32 columns). 192 bytes per block per 128 rows.
+    Word k holds columns 6k..6k+5 in 2-bit fields: row A at bit 2i, row B at 8+2i.
+    Columns 4 and 5 take top bits of words 0..2 and 3..5."""
+    rows, cols = q.shape
+    T, nb = rows // 128, cols // 32
+    q = q.astype(np.uint32).reshape(T, 2, 64, nb, 32)              # tile, A/B, lane, block, column
+    w = np.zeros((T, 64, nb, 6), np.uint32)
+    for h in range(2):
+        for k in range(6):
+            for i in range(5):
+                w[..., k] |= q[:, h, :, :, 5 * k + i] << (16 * h + 2 * i)
+        # columns 4 and 5: top bits
+        for j in range(3):
+            w[..., j] |= ((q[:, h, :, :, 4] >> j) & 1) << (16 * h + 10 + j)
+            w[..., 3 + j] |= ((q[:, h, :, :, 5] >> j) & 1) << (16 * h + 10 + j)
+    run0 = w[..., :3].transpose(0, 2, 1, 3)                        # T, block, lane, 3 words
+    run1 = w[..., 3:].transpose(0, 2, 1, 3)                        # T, block, lane, 3 words
+    words = np.concatenate([run0.reshape(T, nb, 192), run1.reshape(T, nb, 192)], axis=2)
+    dd = d.astype(np.float16).view(np.uint16).astype(np.uint32).reshape(T, 2, 64, nb)
+    sc = (dd[:, 0] | (dd[:, 1] << 16)).transpose(0, 2, 1)
+    return np.ascontiguousarray(words).tobytes(), np.ascontiguousarray(sc).tobytes()
+
+
+def from_q2s(wb, sb, rows, cols):
+    """Inverse of to_q2s (for --check)."""
+    T, nb = rows // 128, cols // 32
+    words = np.frombuffer(wb, np.uint32).reshape(T, nb, 384)
+    run0 = words[..., :192].reshape(T, nb, 64, 3)
+    run1 = words[..., 192:].reshape(T, nb, 64, 3)
+    ws = np.concatenate([run0, run1], axis=3).astype(np.int64)     # T, block, lane, 6
+    q = np.zeros((T, 2, 64, nb, 32), np.uint8)
+    for h in range(2):
+        for k in range(6):
+            for i in range(5):
+                q[:, h, :, :, 5 * k + i] = (ws[..., k] >> (16 * h + 2 * i)) & 3
+        for j in range(3):
+            q[:, h, :, :, 4] |= ((ws[..., j] >> (16 * h + 10 + j)) & 1) << j
+            q[:, h, :, :, 5] |= ((ws[..., 3 + j] >> (16 * h + 10 + j)) & 1) << j
+    return q.reshape(rows, cols), np.frombuffer(sb, np.uint32).reshape(T, nb, 64).transpose(0, 2, 1).reshape(rows, nb)
 
 
 def hf_tensor(name):

@@ -155,7 +155,9 @@ public:
                     mi.quantization = "Q8_B";
                     mi.parameter_size = m.value("parameter_size", std::string());
                 } else {
-                    mi.quantization = nine ? "Q4_S/Q3_S" : m.value("quantization", std::string()) == "q4i/q3i" ? "Q4_I/Q3_I" : "Q4_I";
+                    std::string qv = m.value("quantization", std::string());
+                    mi.quantization = nine ? (qv == "q2s/q2i" ? "Q2_S/Q2_S" : "Q4_S/Q3_S")
+                                           : qv == "q4i/q3i" ? "Q4_I/Q3_I" : qv == "q2s/q2i" ? "Q2_S/Q2_I" : "Q4_I";
                     mi.parameter_size = arch.substr(8);
                     mi.parameter_size.back() = 'B';
                 }

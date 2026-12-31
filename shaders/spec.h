@@ -206,6 +206,92 @@ SWAR3_SET(2)
 SWAR3_SET(3)
 SWAR3_SET(4)
 
+// 2-bit weights ("q2s", pc/convert_9b_q4s.py to_q2s): q in 0..3, w = (q - 2) d.
+// Tiles of 128 rows, lane l = rows A = l and B = 64 + l; per tile and block of 32 columns,
+// a run of 64 uint2 (words 0..1): 6 bytes per row and block, as q2i. Word k
+// holds columns 6k..6k+5 in 2-bit fields (row A at bit 2i, row B at 8 + 2i): (word >> 2i) & 0x00030003 = (A, B).
+// Columns 4 and 5 take the top bits of each half: column 4 = bits 15 / 23 / 31 of words 0..2 (bit j of q in word j),
+// column 5 the same in words 3..5. Fields hold |sum (q - 2) x8| <= 32 * 3 * 127; the start value is init / 2.
+// (No 16-wave variant: it spills registers.)
+typedef uint uint2v __attribute__((ext_vector_type(2)));
+
+// Q2SWAR macros, analogous to SWAR3_MVS but for 2-bit weights
+#define SWAR2_MVS(NAME, N, WAVES, SPLIT)                                                                          \
+    kernel __attribute__((reqd_work_group_size(64 * (WAVES), 1, 1)))                                             \
+    void NAME(global const uint* restrict w, global const half2v* restrict sc, global const int* restrict x8,     \
+              global const float* restrict dx, global const int* restrict init, global float* restrict y,         \
+              uint cols, uint rows, uint acc, global const uint* gate) {                                          \
+        local float part[(WAVES) * 2 * (N) * 64];                                                                 \
+        if (gate && *gate) return;                                                                                \
+        uint l = LID & 63, nb = cols / 32;                                                                        \
+        uint wv = __builtin_amdgcn_readfirstlane(LID >> 6);                                                       \
+        uint tile = GID / (SPLIT), sp_ = GID % (SPLIT);                                                          \
+        global const uint* wt = w + (ulong)tile * nb * 192;                                                       \
+        global const half2v* sp = sc + (ulong)tile * nb * 64 + l;                                                  \
+        float accA[N], accB[N];                                                                                   \
+        _Pragma("unroll") for (uint t = 0; t < (N); t++) accA[t] = accB[t] = 0.0f;                               \
+        for (uint b = sp_ * (WAVES) + wv; b < nb; b += (WAVES) * (SPLIT)) {                                       \
+            global const uint* wb = wt + (ulong)b * 192;                                                          \
+            uint2v q0 = ((global const uint2v*)wb)[l];                                                            \
+            half2v s2 = sp[(ulong)b * 64];                                                                        \
+            float dA = (float)s2.x, dB = (float)s2.y;                                                             \
+            uint ws[4] = {q0.x, q0.y, q0.z, q0.w};                                                                 \
+            int p[32];                                                                                            \
+            _Pragma("unroll") for (uint k = 0; k < 16; k++) {                                                      \
+                _Pragma("unroll") for (uint i = 0; i < 2; i++) p[2 * k + i] = (int)((ws[k] >> (2 * i)) & 0x00030003u); \
+            }                                                                                                     \
+            p[30] = (int)(((ws[0] >> 14) & 0x00010001u) | ((ws[1] >> 13) & 0x00020002u) |                        \
+                          ((ws[2] >> 12) & 0x00040004u));                                                         \
+            p[31] = (int)(((ws[3] >> 14) & 0x00010001u) | ((ws[4] >> 13) & 0x00020002u) |                        \
+                          ((ws[5] >> 12) & 0x00040004u));                                                         \
+            _Pragma("unroll") for (uint t = 0; t < (N); t++) {                                                    \
+                global const int* xb = x8 + (ulong)t * cols + b * 32;                                             \
+                int a = init[t * nb + b];                                                                         \
+                _Pragma("unroll") for (uint j = 0; j < 32; j++) SWAR_MAD(a, p[j], xb[j]);                        \
+                int lo = (a << 16) >> 16;                                                                         \
+                int hi = a - lo;                                                                                  \
+                float d = dx[t * nb + b];                                                                         \
+                accA[t] += (float)lo * (dA * d);                                                                  \
+                accB[t] += (float)hi * (dB * d);                                                                  \
+            }                                                                                                     \
+        }                                                                                                         \
+        _Pragma("unroll") for (uint t = 0; t < (N); t++) {                                                        \
+            part[(wv * 2 * (N) + 2 * t) * 64 + l] = accA[t];                                                      \
+            part[(wv * 2 * (N) + 2 * t + 1) * 64 + l] = accB[t];                                                  \
+        }                                                                                                         \
+        BARRIER();                                                                                                \
+        if (wv == 0) {                                                                                            \
+            _Pragma("unroll") for (uint t = 0; t < (N); t++) {                                                    \
+                float ra = 0.0f, rb = 0.0f;                                                                       \
+                for (uint k = 0; k < (WAVES); k++) {                                                              \
+                    ra += part[(k * 2 * (N) + 2 * t) * 64 + l];                                                   \
+                    rb += part[(k * 2 * (N) + 2 * t + 1) * 64 + l];                                               \
+                }                                                                                                 \
+                rb *= (1.0f / 65536.0f);                                                                          \
+                global float* yt = y + ((ulong)sp_ * (N) + t) * rows + tile * 128 + l;                           \
+                if ((SPLIT) == 1 && acc) {                                                                        \
+                    yt[0] += ra;                                                                                  \
+                    yt[64] += rb;                                                                                 \
+                } else {                                                                                          \
+                    yt[0] = ra;                                                                                   \
+                    yt[64] = rb;                                                                                  \
+                }                                                                                                 \
+            }                                                                                                     \
+        }                                                                                                         \
+    }
+
+#define SWAR2_SET(N)                                                                  \
+    SWAR2_MVS(swar2_mv##N##_w4, N, 4, 1)                                             \
+    SWAR2_MVS(swar2_mv##N##_w8, N, 8, 1)                                             \
+    SWAR2_MVS(swar2_mv##N##_w16, N, 16, 1)                                           \
+    SWAR2_MVS(swar2_mv##N##_w8_s2, N, 8, 2)                                          \
+    SWAR2_MVS(swar2_mv##N##_w8_s4, N, 8, 4)
+
+SWAR2_SET(1)
+SWAR2_SET(2)
+SWAR2_SET(3)
+SWAR2_SET(4)
+
 // y[i] (+)= sum over s < split of yp[s * count + i] (the partial sums of SWAR_MVS)
 kernel __attribute__((reqd_work_group_size(256, 1, 1)))
 void sum_split(global const float* restrict yp, global float* restrict y, uint count, uint split, uint acc,
