@@ -456,7 +456,8 @@ class Pure(unittest.TestCase):
         from nlag_hub import sourcing
         self.assertEqual(sourcing.parse_ollama_ref('qwen3.5:4b'), ('library/qwen3.5', '4b'))
         self.assertEqual(sourcing.parse_ollama_ref('user/model'), ('user/model', 'latest'))
-        for bad in ('../x', 'a b', 'x:y z', '', 'UPPER:1'):
+        self.assertEqual(sourcing.parse_ollama_ref('Qwen3.5:4B'), ('library/Qwen3.5', '4B'))
+        for bad in ('../x', 'a b', 'x:y z', ''):
             with self.assertRaises(sourcing.SourceError):
                 sourcing.parse_ollama_ref(bad)
         with self.assertRaises(sourcing.SourceError):
