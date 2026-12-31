@@ -1,0 +1,142 @@
+name: Build PS4 app package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'nickai/app/**'
+      - 'nickai/tools/c08/**'
+      - 'chat/**'
+      - 'shaders/**'
+      - '.github/workflows/nlag-app-build.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nlag-app-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NLAG_BUILD_ROOT: ${{ github.workspace }}/ps4-worker
+  DOTNET_ROLL_FORWARD: Major
+  DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm make perl curl xz-utils
+
+      - name: Download and extract OpenOrbis PS4 toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p "$NLAG_BUILD_ROOT/build"
+          curl -fsSL https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            | tar xz -C "$NLAG_BUILD_ROOT/build"
+          chmod +x "$NLAG_BUILD_ROOT/build/OpenOrbis/PS4Toolchain/bin/linux/"*
+          test -x "$NLAG_BUILD_ROOT/build/OpenOrbis/PS4Toolchain/bin/linux/create-fself"
+          test -x "$NLAG_BUILD_ROOT/build/OpenOrbis/PS4Toolchain/bin/linux/create-gp4"
+
+      - name: Stage PkgTool.Core from the toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p "$NLAG_BUILD_ROOT/build/pkgtool"
+          cp "$NLAG_BUILD_ROOT/build/OpenOrbis/PS4Toolchain/bin/windows/"*.dll \
+             "$NLAG_BUILD_ROOT/build/OpenOrbis/PS4Toolchain/bin/windows/"*.json \
+             "$NLAG_BUILD_ROOT/build/pkgtool/"
+          test -f "$NLAG_BUILD_ROOT/build/pkgtool/PkgTool.Core.dll"
+          ls -la "$NLAG_BUILD_ROOT/build/pkgtool"
+
+      - name: Install .NET runtime for PkgTool
+        run: |
+          set -euo pipefail
+          curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
+          bash "$RUNNER_TEMP/dotnet-install.sh" --channel 8.0 --runtime dotnet \
+            --install-dir "$NLAG_BUILD_ROOT/build/dotnet" --no-path
+          test -x "$NLAG_BUILD_ROOT/build/dotnet/dotnet"
+          "$NLAG_BUILD_ROOT/build/dotnet/dotnet" --list-runtimes
+
+      - name: Download and build static OpenSSL 3.5.4
+        run: |
+          set -euo pipefail
+          SDK="$NLAG_BUILD_ROOT/build/OpenOrbis/PS4Toolchain"
+          PREFIX="$NLAG_BUILD_ROOT/build/openssl-3.5.4"
+          CLANG_INC="$(clang -print-resource-dir)/include"
+          curl -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.4/openssl-3.5.4.tar.gz \
+            | tar xz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/openssl-3.5.4"
+          export CC=clang
+          export AR="$(command -v llvm-ar-18 || command -v llvm-ar || command -v ar)"
+          export RANLIB="$(command -v llvm-ranlib-18 || command -v llvm-ranlib || command -v ranlib)"
+          export CFLAGS="-O2 -fPIC -march=btver2 -target x86_64-freebsd-none -nostdinc -isystem $SDK/include -idirafter $CLANG_INC -D__ORBIS__ -D_GNU_SOURCE -D_BSD_SOURCE -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L"
+          perl Configure BSD-x86_64 no-shared no-asm no-tests no-apps no-docs \
+            no-legacy no-comp no-zlib no-zstd no-brotli no-threads no-dso no-sock \
+            --prefix="$PREFIX"
+          make -j"$(nproc)" build_libs
+          mkdir -p "$PREFIX/include"
+          cp libcrypto.a "$PREFIX/libcrypto.a"
+          cp -r include/openssl "$PREFIX/include/"
+          cp LICENSE.txt "$PREFIX/LICENSE.txt"
+          ls -la "$PREFIX/libcrypto.a" "$PREFIX/LICENSE.txt"
+
+      - name: Stage json.hpp
+        run: |
+          mkdir -p "$NLAG_BUILD_ROOT/vendor"
+          cp nickai/app/vendor/json.hpp "$NLAG_BUILD_ROOT/vendor/json.hpp"
+
+      - name: Build native app
+        run: python3 nickai/app/tools/build_native.py
+
+      - name: Package PKG
+        run: python3 nickai/app/tools/package_native.py
+
+      - name: Upload PKG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nlag-app-pkg
+          path: |
+            nickai/app/build/package/*.pkg
+            nickai/app/build/package/package.json
+          if-no-files-found: error
+
+      - name: Update PKG in repository
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          rm -f nickai/hub/dist/*.pkg
+          cp nickai/app/build/package/*.pkg nickai/hub/dist/
+          cp nickai/app/build/package/package.json nickai/hub/dist/package.json
+          python3 - <<'PY'
+          import hashlib, pathlib, re
+          root = pathlib.Path("nickai")
+          sums = root / "SHA256SUMS"
+          lines = sums.read_text().splitlines() if sums.exists() else []
+          tracked = ["hub/dist/" + p.name for p in (root / "hub/dist").glob("*") if p.is_file()]
+          keep = [l for l in lines if l.split("  ", 1)[-1] not in tracked]
+          for rel in sorted(tracked):
+              digest = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+              keep.append(f"{digest}  {rel}")
+          sums.write_text("\n".join(keep) + "\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add nickai/hub/dist nickai/SHA256SUMS
+          if git diff --cached --quiet; then
+            echo "Package unchanged; nothing to commit."
+          else
+            VERSION="$(python3 -c 'import json;print(json.load(open("nickai/app/build/package/package.json"))["version"])')"
+            SHA="$(python3 -c 'import json;print(json.load(open("nickai/app/build/package/package.json"))["sha256"][:12])')"
+            git commit -m "Update PS4 app package ${VERSION} (${SHA})"
+            git pull --rebase --autostash origin main
+            git push
+          fi
