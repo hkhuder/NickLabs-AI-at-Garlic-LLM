@@ -823,8 +823,8 @@ layout:;   // (again from here with 16K when 32K leaves too little)
         uint32_t m[4] = {b + (full ? 4 : 2), b + (full ? 5 : 7), b + (full ? 6 : 8), b + (full ? 7 : 9)};
         for (int j = 0; j < 4; j++) {
             const Tensor* t = &e->t[m[j]];
-            int sw = t->fmt == 6 || t->fmt == 8;
-            if ((t->fmt != 3 && t->fmt != 5 && t->fmt != 9 && (t->fmt < 16 || t->fmt > 20) && !sw) || t->rows % (sw ? 128 : 64) ||
+            int sw = t->fmt == 6 || t->fmt == 8 || t->fmt == 21;
+            if ((t->fmt != 3 && t->fmt != 5 && t->fmt != 9 && t->fmt != 21 && (t->fmt < 16 || t->fmt > 20) && !sw) || t->rows % (sw ? 128 : 64) ||
                 t->cols % 32)
                 e->pf = 0;
             // (the 27B's Gated DeltaNet layers: its alpha | beta rows after the input projection's)
@@ -847,7 +847,7 @@ layout:;   // (again from here with 16K when 32K leaves too little)
     if (e->t27) {   // the rotated input of the products: rows of the widest input; probe_check's answer
         uint32_t mc = 0, nr = e->pf ? e->pf_rows : 1, tl4 = 0;
         for (uint32_t i = 0; i < e->n_tensors; i++)
-            if ((e->t[i].fmt == 9 || (e->t[i].fmt >= 16 && e->t[i].fmt <= 20)) && e->t[i].cols > mc) mc = e->t[i].cols;
+            if ((e->t[i].fmt == 9 || e->t[i].fmt == 21 || (e->t[i].fmt >= 16 && e->t[i].fmt <= 20)) && e->t[i].cols > mc) mc = e->t[i].cols;
         uint32_t ld = 0;   // (split parts: up to 8 x 3 tokens of the widest output rows a split product writes)
         for (uint32_t i = 0; i < e->n_tensors; i++)
             if (e->t[i].fmt >= 16 && e->t[i].fmt <= 20) {
@@ -1207,7 +1207,7 @@ static __attribute__((unused)) int32_t engine_row_of_fast(const Engine* e, uint3
 static void matvec(Engine* e, uint32_t idx, uint64_t x, uint64_t y) {
     const Tensor* t = &e->t[idx];
     uint64_t w = W(e, idx);
-    if (t->fmt == 6 || t->fmt == 8) {
+    if (t->fmt == 6 || t->fmt == 8 || t->fmt == 21) {
         swar_mm(e, idx, x, y, 1, 0, 0);
         return;
     }
@@ -1372,7 +1372,7 @@ static void mmr(Engine* e, uint32_t idx, uint64_t X, uint64_t Y, uint32_t n, uin
                  t->rows * ((n + 7) / 8), 64);
         return;
     }
-    if (t->fmt == 6 || t->fmt == 8) {
+    if (t->fmt == 6 || t->fmt == 8 || t->fmt == 21) {
         swar_mm(e, idx, X, Y, n, accumulate, 0);
         return;
     }
@@ -2233,7 +2233,7 @@ static void mm_tune(Engine* e) {
         uint32_t m[4] = {b + (full ? 4 : 2), b + (full ? 5 : 7), b + (full ? 6 : 8), b + (full ? 7 : 9)};
         for (int j = 0; j < 4 && e->pf_nmm < 8; j++) {
             const Tensor* t = &e->t[m[j]];
-            if (t->fmt == 6 || t->fmt == 8 || t->fmt == 9 || (t->fmt >= 16 && t->fmt <= 20)) continue;   // (none)
+            if (t->fmt == 6 || t->fmt == 8 || t->fmt == 9 || t->fmt == 21 || (t->fmt >= 16 && t->fmt <= 20)) continue;   // (none)
             int seen = 0;
             for (int s = 0; s < e->pf_nmm; s++)
                 seen |= e->pf_mm[s].fmt == t->fmt && e->pf_mm[s].rows == t->rows && e->pf_mm[s].cols == t->cols;

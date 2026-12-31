@@ -94,7 +94,7 @@ inline uint32_t validate_index(const std::string& d, uint64_t file_size) {
     check(d.substr(52, 128).find('\0') != std::string::npos);
     for (size_t i = 0; i < n; i++) {
         size_t p = header + i * 36; auto off = u64(d, p), sz = u64(d, p + 8); auto fmt = u32(d, p + 32);
-        check(dory ? (fmt == 0 || fmt == 3) : dense ? (fmt == 0 || fmt == 9 || fmt == 3 || fmt == 5) : fmt <= 8);   // PMD1: fp32 vectors, q8b, q4i, q3i matrices
+        check(dory ? (fmt == 0 || fmt == 3) : dense ? (fmt == 0 || fmt == 9 || fmt == 3 || fmt == 5) : (fmt <= 8 || fmt == 21));   // PMD1: fp32 vectors, q8b, q4i, q3i matrices; fmt 21 = 2-bit q2s (C09)
         if (fmt != 0 && fmt != 7) check(u32(d, p + 16) > 0 && u32(d, p + 20) > 0);
         check(off <= file_size && sz <= file_size - off);
         if (fmt != 4 && fmt != 7) check(off <= gpu && sz <= gpu - off);

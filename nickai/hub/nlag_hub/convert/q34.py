@@ -15,7 +15,7 @@ import numpy as np
 FP16_MIN_NORMAL = 6.2e-5
 Q4_FACTORS = (1.0, 0.95, 0.9, 0.85, 0.8)
 Q3_FACTORS = (1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7)
-FMT_Q8B, FMT_Q4I, FMT_Q3I = 9, 3, 5
+FMT_Q8B, FMT_Q4I, FMT_Q3I, FMT_Q2I = 9, 3,  5, 21
 
 
 def _best_scale(w, levels, offset, factors):
@@ -88,6 +88,8 @@ def payload_bytes(fmt, n):
         return n // 2, n // 2 + n // 16
     if fmt == FMT_Q3I:
         return n // 32 * 12, n // 32 * 12 + n // 16
+    if fmt == FMT_Q2I:  # q2i for dense 9b models (fmt 21)
+        return n // 4, n // 4 + n // 16
     raise ValueError(f'unknown matrix format {fmt}')
 
 

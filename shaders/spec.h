@@ -1,5 +1,6 @@
 // ---- SWAR products, speculative decoding with the MTP head ----------------------------------------------------
 // Included by chat_lab.cl (the 9B's kernels) after qwen35.cl (common.h, prefill.h).
+// 3. SWAR 2-bit x int8 products on "q2s" weights: pc/convert_9b_q4s.py to_q2s; tiles of 128 rows; 2-bit weights packed 3 per 32 cols.
 //
 // 1. SWAR int4 x int8 products on "q4s" weights (pc/convert_9b_q4s.py): two 4-bit weights
 //    of two rows 16 bits apart in one word times one int8 activation = two products per v_mad_i32_i24.

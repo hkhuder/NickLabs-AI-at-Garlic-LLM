@@ -33,6 +33,7 @@ QUANTS = {
     'q4': dict(embed=q34.FMT_Q4I, attn=q34.FMT_Q4I, gate_up=q34.FMT_Q4I, down=q34.FMT_Q4I, head=q34.FMT_Q4I),
     'q34': dict(embed=q34.FMT_Q4I, attn=q34.FMT_Q4I, gate_up=q34.FMT_Q3I, down=q34.FMT_Q4I, head=q34.FMT_Q4I),
     'q3': dict(embed=q34.FMT_Q4I, attn=q34.FMT_Q4I, gate_up=q34.FMT_Q3I, down=q34.FMT_Q3I, head=q34.FMT_Q4I),
+    'q2': dict(embed=q34.FMT_Q4I, attn=q34.FMT_Q4I, gate_up=q34.FMT_Q4I, down=q34.FMT_Q4I, head=q34.FMT_Q4I),
 }
 
 
