@@ -433,21 +433,28 @@ public:
                 auto min_size = std::min(prev_tokens.size(), ids.size());
                 while (match_len < min_size && prev_tokens[match_len] == ids[match_len]) match_len++;
             }
-            // Resume position backed by engine state: fed strict prefix, else the longest state copy.
+            // Resume position backed by engine state: fed strict prefix, else the longest state copy,
+            // else the LCP match_len (engine KV cache for the shared prefix is still valid).
             size_t state_pos = 0;
             bool resume_fed = !o.stage_step && cache_ok && !fed.empty() && ids.size() > fed.size() && std::equal(fed.begin(), fed.end(), ids.begin());
             StateCopy* from = nullptr;
             if (!resume_fed && !o.stage_step && cfg.state_copies) for (auto& c : copies)
                 if (c.ok && c.data.size() == engine_state_size(e) && c.ids.size() < ids.size() && (!from || c.ids.size() > from->ids.size()) && std::equal(c.ids.begin(), c.ids.end(), ids.begin())) from = &c;
-            if (resume_fed) state_pos = fed.size();
-            else {
+            if (resume_fed) {
+                state_pos = fed.size();
+            } else if (from) {
+                engine_state_host(e, from->data.data(), 0);
+                fed = from->ids;
+                state_pos = from->ids.size();
+            } else if (match_len > 0) {
+                // LCP match: engine KV cache for the shared prefix is still valid; no reset needed.
+                state_pos = match_len;
+            } else {
                 engine_reset(e); fed.clear();
-                if (from) { engine_state_host(e, from->data.data(), 0); fed = from->ids; state_pos = from->ids.size(); }
             }
             // LCP only shortens prefill when state is actually available at match_len (match_len == state_pos);
             // otherwise keep the state-backed resume position. prev_tokens is persisted for the next request.
             pos = state_pos;
-            if (match_len > 0 && match_len == state_pos) pos = match_len;
             if (pos) drop_copies(pos); else drop_copies();   // later positions are written over from here on
             cache_ok = false; st.cached_tokens = (int)pos; nlive::live.cached = nlive::live.read = int(pos);
             uint32_t next = 0;
