@@ -73,7 +73,27 @@ jobs:
           print("->", out)
           PY
 
-      - name: Show hashes
+      - name: Build kernels_nb4.bin (TQ_NBLK=4)
+        working-directory: ./pc
+        run: |
+          python - <<'PY'
+          import os
+          import tempfile
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, os.getcwd())
+          import export_chat
+          td = Path(tempfile.mkdtemp())
+          export_chat.OUT = td
+          export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=4"]
+          export_chat.export_kernels("chat_lab")
+          out = Path(os.environ["GITHUB_WORKSPACE"]) / "chat/assets_9b/kernels_nb4.bin"
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_bytes((td / "kernels.bin").read_bytes())
+          print("->", out)
+          PY
+
+- name: Show hashes
         run: |
           sha256sum chat/assets_9b/kernels_nb8.bin chat/assets_9b/kernels_nb16.bin
 
