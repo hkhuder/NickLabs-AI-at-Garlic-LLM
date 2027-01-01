@@ -435,11 +435,15 @@ public:
             }
             // Resume position backed by engine state: fed strict prefix, else the longest state copy.
             size_t state_pos = 0;
+            bool resume_fed = !o.stage_step && cache_ok && !fed.empty() && ids.size() > fed.size() && std::equal(fed.begin(), fed.end(), ids.begin());
             StateCopy* from = nullptr;
-            if (!o.stage_step && cfg.state_copies) for (auto& c : copies)
+            if (!resume_fed && !o.stage_step && cfg.state_copies) for (auto& c : copies)
                 if (c.ok && c.data.size() == engine_state_size(e) && c.ids.size() < ids.size() && (!from || c.ids.size() > from->ids.size()) && std::equal(c.ids.begin(), c.ids.end(), ids.begin())) from = &c;
-            if (!o.stage_step && cache_ok && !fed.empty() && ids.size() > fed.size() && std::equal(fed.begin(), fed.end(), ids.begin())) state_pos = fed.size();
-            else if (from) { engine_reset(e); fed.clear(); engine_state_host(e, from->data.data(), 0); fed = from->ids; state_pos = from->ids.size(); }
+            if (resume_fed) state_pos = fed.size();
+            else {
+                engine_reset(e); fed.clear();
+                if (from) { engine_state_host(e, from->data.data(), 0); fed = from->ids; state_pos = from->ids.size(); }
+            }
             // LCP only shortens prefill when state is actually available at match_len (match_len == state_pos);
             // otherwise keep the state-backed resume position. prev_tokens is persisted for the next request.
             pos = state_pos;
