@@ -446,7 +446,7 @@ public:
                 engine_state_host(e, from->data.data(), 0);
                 fed = from->ids;
                 state_pos = from->ids.size();
-            } else if (match_len > 0) {
+            } else if (match_len > 0 && cache_ok) {
                 // LCP match: engine KV cache for the shared prefix is still valid; no reset needed.
                 state_pos = match_len;
             } else {
