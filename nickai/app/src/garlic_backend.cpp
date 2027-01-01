@@ -64,6 +64,7 @@ class Garlic : public NativeBackend {
     std::mutex mu_;                               // guards resident/fence_reason/models_cache (read by connection threads)
     std::atomic<bool> fenced_{false}; std::string fence_reason; std::atomic<uint32_t> ctx_cached_{0}; std::atomic<double> rate{0}; unsigned seq = 1;
     std::vector<uint32_t> fed;                    // tokens already processed by the engine (prefix cache)
+    std::vector<uint32_t> prev_tokens;        // tokenized prompt from previous request, for LCP matching across requests
     // Copies of the recurrent state in ordinary memory: [0] after the system turn (tools), [1] after the last question or tool result. A prompt that
     // begins with one of them is read from there. Valid while no position before `ids.size()` has been written since.
     struct StateCopy { std::vector<uint32_t> ids; std::vector<uint8_t> data; bool ok = false; } copies[2];
@@ -424,16 +425,25 @@ public:
                 int want = o.loops ? o.loops : cfg.default_loops;
                 if (want != engine_loops(e, 0)) { engine_loops(e, want); cache_ok = false; drop_copies(); }
             }
-            // prefix reuse: the previous sequence when it is a strict prefix, else the longest copy that is one (the recurrent state cannot be rewound)
+            // prefix reuse: longest common prefix between prev_tokens and current ids; KV write offset = match_len
             size_t pos = 0;
-            if (!o.stage_step && cache_ok && !fed.empty() && ids.size() > fed.size() && std::equal(fed.begin(), fed.end(), ids.begin())) pos = fed.size();
-            else {
-                StateCopy* from = nullptr;
-                if (!o.stage_step && cfg.state_copies) for (auto& c : copies)
-                    if (c.ok && c.data.size() == engine_state_size(e) && c.ids.size() < ids.size() && (!from || c.ids.size() > from->ids.size()) && std::equal(c.ids.begin(), c.ids.end(), ids.begin())) from = &c;
-                engine_reset(e); fed.clear();
-                if (from) { engine_state_host(e, from->data.data(), 0); fed = from->ids; pos = fed.size(); }
+            size_t match_len = 0;
+            if (!prev_tokens.empty()) {
+                // compute longest common prefix length between the previous prompt and the current one
+                auto min_size = std::min(prev_tokens.size(), ids.size());
+                while (match_len < min_size && prev_tokens[match_len] == ids[match_len]) match_len++;
             }
+            // Resume position backed by engine state: fed strict prefix, else the longest state copy.
+            size_t state_pos = 0;
+            StateCopy* from = nullptr;
+            if (!o.stage_step && cfg.state_copies) for (auto& c : copies)
+                if (c.ok && c.data.size() == engine_state_size(e) && c.ids.size() < ids.size() && (!from || c.ids.size() > from->ids.size()) && std::equal(c.ids.begin(), c.ids.end(), ids.begin())) from = &c;
+            if (!o.stage_step && cache_ok && !fed.empty() && ids.size() > fed.size() && std::equal(fed.begin(), fed.end(), ids.begin())) state_pos = fed.size();
+            else if (from) { engine_reset(e); fed.clear(); engine_state_host(e, from->data.data(), 0); fed = from->ids; state_pos = from->ids.size(); }
+            // LCP only shortens prefill when state is actually available at match_len (match_len == state_pos);
+            // otherwise keep the state-backed resume position. prev_tokens is persisted for the next request.
+            pos = state_pos;
+            if (match_len > 0 && match_len == state_pos) pos = match_len;
             if (pos) drop_copies(pos); else drop_copies();   // later positions are written over from here on
             cache_ok = false; st.cached_tokens = (int)pos; nlive::live.cached = nlive::live.read = int(pos);
             uint32_t next = 0;
@@ -501,6 +511,7 @@ public:
             if (generated > 1 && st.decode_s > 0) rate = (generated - 1) / st.decode_s;
             st.done_reason = stopped ? "stop" : client_stop ? "stop" : "length";
             cache_ok = true;   // `fed` mirrors exactly what the engine processed
+            prev_tokens = ids;  // persist tokenized prompt for LCP matching on the next request
             gen_total++; last_prompt = st.prompt_tokens; last_cached = st.cached_tokens;
             Json s = read_state(); if (s.value("restarts_since_ok", 0) != 0) { s["restarts_since_ok"] = 0; write_state(s); }
             return st;
