@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       rebuild:
-        description: 'Rebuild and commit kernel binaries (kernels_nb8/nb16)'
+        description: 'Commit rebuilt kernel binaries (kernels_nb2/nb4/nb8/nb16)'
         required: false
         default: 'false'
 
@@ -33,26 +33,6 @@ jobs:
         run: |
           cp nickai/app/engine/shaders/* shaders/
 
-      - name: Build kernels_nb8.bin (TQ_NBLK=8)
-        working-directory: ./pc
-        run: |
-          python - <<'PY'
-          import os
-          import tempfile
-          from pathlib import Path
-          import sys
-          sys.path.insert(0, os.getcwd())
-          import export_chat
-          td = Path(tempfile.mkdtemp())
-          export_chat.OUT = td
-          export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=8"]
-          export_chat.export_kernels("chat_lab")
-          out = Path(os.environ["GITHUB_WORKSPACE"]) / "chat/assets_9b/kernels_nb8.bin"
-          out.parent.mkdir(parents=True, exist_ok=True)
-          out.write_bytes((td / "kernels.bin").read_bytes())
-          print("->", out)
-          PY
-
       - name: Build kernels_nb16.bin (TQ_NBLK=16)
         working-directory: ./pc
         run: |
@@ -68,6 +48,26 @@ jobs:
           export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=16"]
           export_chat.export_kernels("chat_lab")
           out = Path(os.environ["GITHUB_WORKSPACE"]) / "chat/assets_9b/kernels_nb16.bin"
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_bytes((td / "kernels.bin").read_bytes())
+          print("->", out)
+          PY
+
+      - name: Build kernels_nb8.bin (TQ_NBLK=8)
+        working-directory: ./pc
+        run: |
+          python - <<'PY'
+          import os
+          import tempfile
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, os.getcwd())
+          import export_chat
+          td = Path(tempfile.mkdtemp())
+          export_chat.OUT = td
+          export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=8"]
+          export_chat.export_kernels("chat_lab")
+          out = Path(os.environ["GITHUB_WORKSPACE"]) / "chat/assets_9b/kernels_nb8.bin"
           out.parent.mkdir(parents=True, exist_ok=True)
           out.write_bytes((td / "kernels.bin").read_bytes())
           print("->", out)
@@ -93,13 +93,42 @@ jobs:
           print("->", out)
           PY
 
-- name: Show hashes
+      - name: Build kernels_nb2.bin (TQ_NBLK=2)
+        working-directory: ./pc
         run: |
-          sha256sum chat/assets_9b/kernels_nb8.bin chat/assets_9b/kernels_nb16.bin
+          python - <<'PY'
+          import os
+          import tempfile
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, os.getcwd())
+          import export_chat
+          td = Path(tempfile.mkdtemp())
+          export_chat.OUT = td
+          export_chat.CLANG = export_chat.CLANG + ["-DTQ_NBLK=2"]
+          export_chat.export_kernels("chat_lab")
+          out = Path(os.environ["GITHUB_WORKSPACE"]) / "chat/assets_9b/kernels_nb2.bin"
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_bytes((td / "kernels.bin").read_bytes())
+          print("->", out)
+          PY
+
+      - name: Show hashes
+        run: |
+          sha256sum chat/assets_9b/kernels_nb16.bin chat/assets_9b/kernels_nb8.bin chat/assets_9b/kernels_nb4.bin chat/assets_9b/kernels_nb2.bin
+
+      - name: Commit kernel binaries
+        if: github.event.inputs.rebuild == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add chat/assets_9b/kernels_nb*.bin
+          git commit -m "build: update C08 N-block kernel binaries (nb16/nb8/nb4/nb2)" || echo "no changes"
+          git push
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: nlag-kernels-c08
-          path: chat/assets_9b/kernels_nb16.bin
+          path: chat/assets_9b/kernels_nb*.bin
           if-no-files-found: error

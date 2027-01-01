@@ -288,10 +288,8 @@ typedef uint uint2v __attribute__((ext_vector_type(2)));
     SWAR2_MVS(swar2_mv##N##_w8_s2, N, 8, 2)                                          \
     SWAR2_MVS(swar2_mv##N##_w8_s4, N, 8, 4)
 
-SWAR2_SET(1)
-SWAR2_SET(2)
-SWAR2_SET(3)
-SWAR2_SET(4)
+// SWAR2_SET instantiations removed: q2s (2-bit) kernels not used by current model (uses q4s/q4i fmt 6/8/21).
+// The SWAR2_MVS macro has a compile bug (uint2v has no .z/.w) and was never tested.
 
 // y[i] (+)= sum over s < split of yp[s * count + i] (the partial sums of SWAR_MVS)
 kernel __attribute__((reqd_work_group_size(256, 1, 1)))
