@@ -57,6 +57,12 @@ void tq_blocks8(global uint* out) {   // (chat/engine.c tq64)
     if (GID == 0 && LID == 0) out[0] = TQ_BLOCKS;
 }
 #endif
+#if TQ_BLOCKS == 16
+kernel __attribute__((reqd_work_group_size(64, 1, 1)))
+void tq_blocks16(global uint* out) {   // (chat/engine.c tq128)
+    if (GID == 0 && LID == 0) out[0] = TQ_BLOCKS;
+}
+#endif
 #endif
 
 // x[m] = element j + 64 m of a 256-vector held by 64 threads (one wave). Multiplies it by the signs, then applies

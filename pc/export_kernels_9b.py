@@ -1,10 +1,12 @@
 """The 9B's GPU kernels: shaders/chat_lab.cl (chat.cl plus spec.h) -> chat/assets_9b/kernels.bin.
 The 4B's kernels.bin (shaders/chat.cl) is written by export_chat.py into chat/assets.
 
-Run: python export_kernels_9b.py [--blocks=8]
+Run: python export_kernels_9b.py [--blocks=8|--blocks=16]
 --blocks=8: the same set with the attention laid out for 8 cache blocks (64K positions; TQ_BLOCKS in attn_tq.h),
 written as kernels64.bin: the engine loads it instead of kernels.bin when a second block of GPU memory makes room for
 64K (chat/engine.c load_kernels). kernels.bin is not touched then.
+--blocks=16: 16 cache blocks (128K positions; TQ_BLOCKS=16), written as kernels128.bin: the engine loads it instead
+when a second block makes room for 128K.
 """
 import sys
 from pathlib import Path
@@ -23,6 +25,14 @@ if __name__ == "__main__":
             export_chat.export_kernels("chat_lab")
             (final / "kernels64.bin").write_bytes((Path(td) / "kernels.bin").read_bytes())
         print(f"-> {final / 'kernels64.bin'} (8 cache blocks: 64K)")
+    elif "--blocks=16" in sys.argv:   # (made in a folder of its own, kept as kernels128.bin)
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            export_chat.OUT = Path(td)
+            export_chat.CLANG = export_chat.CLANG + ["-DTQ_BLOCKS=16"]
+            export_chat.export_kernels("chat_lab")
+            (final / "kernels128.bin").write_bytes((Path(td) / "kernels.bin").read_bytes())
+        print(f"-> {final / 'kernels128.bin'} (16 cache blocks: 128K)")
     else:
         export_chat.OUT = final
         export_chat.export_kernels("chat_lab")

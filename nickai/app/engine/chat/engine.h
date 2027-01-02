@@ -230,6 +230,7 @@ typedef struct {
     int tq16;                     // kernels.bin's TurboQuant kernels take tq_split (16K of context)
     int tq32;                     // ...and address 4 blocks (its tq_blocks4 kernel): 32K of context
     int tq64;                     // ...or 8 blocks (tq_blocks8, the 9B's kernels64.bin): 64K of context
+    int tq128;                    // ...or 16 blocks (tq_blocks16, kernels128.bin): 128K of context
     // The Gated DeltaNet state after the system prompt (engine_snap_save / engine_snap_load): a new conversation
     // starts from it instead of reading the prompt again. snap_cap bytes at snap_buf; with 32K they are in the
     // cache's last block, so a conversation that reaches position snap_floor overwrites them (engine_run and the MTP

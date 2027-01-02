@@ -239,6 +239,7 @@ static int reserve_garlic(Engine* e) {
 // resident embedding rows and the API's second saved state (pc/budget_9b.py). A smaller one keeps 32K.
 #define SPREAD_MIB 64ull
 #define SPREAD_64K_MIB 512ull
+#define SPREAD_128K_MIB 1024ull
 static int engine_is_9b(const Engine* e) { return e->qwen35 && !e->t27 && e->cpu_embed && e->swar; }
 
 static const GpuKernel* find_kernel(Engine* e, const char* name) {
@@ -281,6 +282,15 @@ static int load_kernels(Engine* e, const char* dir) {
         d = read_file(path, &size);
         if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
         say("second block: %s", d ? "kernels64.bin (the attention laid out for 64K)" : "no kernels64.bin: 32K at most");
+    }
+    // The 9B with a second block of GPU memory for 128K (pc/budget_9b.py --ext128, 1024 MiB) and no smaller context:
+    // kernels128.bin, the same set with the attention laid out for 16 cache blocks (pc/export_kernels_9b.py --blocks=16).
+    if (!d && engine_is_9b(e) && eng_ext_addr && eng_ext_size >= (SPREAD_128K_MIB << 20) &&
+        (!eng_ctx_max || eng_ctx_max >= 16 * 8192)) {
+        snprintf(path, sizeof(path), "%s/kernels128.bin", dir);
+        d = read_file(path, &size);
+        if (d && memcmp(d, "PKRN", 4)) free(d), d = NULL;
+        say("second block: %s", d ? "kernels128.bin (the attention laid out for 128K)" : "no kernels128.bin: 64K at most");
     }
     if (!d) {
         snprintf(path, sizeof(path), "%s/kernels.bin", dir);
@@ -399,6 +409,7 @@ static int load_kernels(Engine* e, const char* dir) {
             if (!strcmp(e->k[i].name, "mm_q4i_rows")) e->tq16 = 1;
             if (!strcmp(e->k[i].name, "tq_blocks4")) e->tq32 = 1;   // (its attn_tq.h addresses 4 blocks: 32K)
             if (!strcmp(e->k[i].name, "tq_blocks8")) e->tq32 = e->tq64 = 1;   // (8 blocks: 64K)
+            if (!strcmp(e->k[i].name, "tq_blocks16")) e->tq32 = e->tq64 = e->tq128 = 1;   // (16 blocks: 128K)
         }
     }
     // the prompt in batches (shaders/prefill.h); the same kernels.bin has the TurboQuant kernels for 16K (split).
@@ -613,6 +624,8 @@ static int init_range(Engine* e, const char* dir, ProgressFn progress, void* use
         e->blk2 = (uint8_t*)eng_ext_addr, e->blk2_size = eng_ext_size;
         e->spread = 1;
         if (e->tq64 && (!eng_ctx_max || eng_ctx_max >= 8 * 8192)) e->max_seq = 8 * 8192;
+        if (e->tq128 && (!eng_ctx_max || eng_ctx_max >= 16 * 8192) && eng_ext_size >= (1024ull << 20))
+            e->max_seq = 16 * 8192;   // (kernels128.bin: 16 cache blocks: 128K)
         rows_setup(e, dir);
     }
     uint32_t kc_n = e->t27 ? e->core.n_layers + e->ext_n_layers : e->n_layers;
@@ -786,6 +799,7 @@ layout:;   // (again from here with 16K when 32K leaves too little)
     if (e->tq16 && part_seq < 16384) part_seq = 16384;
     if (e->tq32 && part_seq < 32768) part_seq = 32768;
     if (e->tq64 && part_seq < 65536) part_seq = 65536;
+    if (e->tq128 && part_seq < 131072) part_seq = 131072;
     e->attn_part = gpu_alloc(e, (uint64_t)e->n_heads * ((part_seq + ATT_BLOCK - 1ull) / ATT_BLOCK) * (e->head_dim + 2) * 4);
     e->hmlp = gpu_alloc(e, e->inter * 4);
     e->bsum = gpu_alloc(e, (uint64_t)(e->inter > e->hidden ? e->inter : e->hidden) / 32 * 4 + 4096);
