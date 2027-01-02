@@ -33,6 +33,10 @@ jobs:
         working-directory: ./pc
         run: python export_kernels_9b.py --blocks=8
 
+      - name: Build kernels128 (TQ_BLOCKS=16, 128K context)
+        working-directory: ./pc
+        run: python export_kernels_9b.py --blocks=16
+
       - name: Commit rebuilt kernel binaries
         if: github.event.inputs.rebuild == 'true'
         run: |
