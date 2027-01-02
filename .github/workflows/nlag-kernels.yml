@@ -53,3 +53,4 @@ jobs:
           name: nlag-kernels
           path: |
             chat/assets_9b/kernels64.bin
+            chat/assets_9b/kernels128.bin
